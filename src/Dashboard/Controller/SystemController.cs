@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using Jobbr.Dashboard.Model;
@@ -12,30 +14,28 @@ namespace Jobbr.Dashboard.Controller
     [ApiController]
     public class SystemController : ControllerBase
     {
-        private static readonly PerformanceCounter Cpu;
-        private static readonly PerformanceCounter Memory;
-        private static readonly ulong TotalPhysicalMemory;
-
-        static SystemController()
-        {
-            Cpu = new PerformanceCounter("Processor", "% Processor Time", "_Total");
-            Memory = new PerformanceCounter("Memory", "Available MBytes", string.Empty);
-
-            var memStatus = new MemoryStatusEx();
-            if (NativeMethods.GlobalMemoryStatusEx(memStatus))
-            {
-                TotalPhysicalMemory = memStatus.ullTotalPhys;
-            }
-        }
+        private static readonly Lazy<PerformanceCounter> Cpu = new(() => new PerformanceCounter("Processor", "% Processor Time", "_Total"));
 
         /// <summary>
         /// Get current CPU load.
         /// </summary>
-        /// <returns>Current CPU load as a float.</returns>
+        /// <returns>Current CPU load as a float, or no content if the performance counters aren't available.</returns>
         [HttpGet("system/cpu")]
         public IActionResult GetCpuLoad()
         {
-            return Ok(Cpu.NextValue());
+            if (!OperatingSystem.IsWindows())
+            {
+                return NoContent();
+            }
+
+            try
+            {
+                return Ok(Cpu.Value.NextValue());
+            }
+            catch (Exception e) when (e is InvalidOperationException or UnauthorizedAccessException or Win32Exception)
+            {
+                return NoContent();
+            }
         }
 
         /// <summary>
@@ -45,8 +45,7 @@ namespace Jobbr.Dashboard.Controller
         [HttpGet("system/memory")]
         public IActionResult GetMemoryUsage()
         {
-            var totalPhysicalMemory = TotalPhysicalMemory / 1024D / 1024;
-            var freeMemory = (double)Memory.NextValue();
+            var (totalPhysicalMemory, freeMemory) = SystemMemory.Get();
 
             return Ok(new
             {
