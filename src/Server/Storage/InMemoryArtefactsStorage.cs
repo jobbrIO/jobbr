@@ -12,7 +12,31 @@ namespace Jobbr.Server.Storage
     /// </summary>
     public class InMemoryArtefactsStorage : IArtefactsStorageProvider
     {
-        private readonly IDictionary<string, IList<InMemoryFile>> _files = new Dictionary<string, IList<InMemoryFile>>();
+        private const string DefaultMimeType = "application/octet-stream";
+
+        private static readonly IReadOnlyDictionary<string, string> MimeTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { ".csv", "text/csv" },
+            { ".gif", "image/gif" },
+            { ".htm", "text/html" },
+            { ".html", "text/html" },
+            { ".jpeg", "image/jpeg" },
+            { ".jpg", "image/jpeg" },
+            { ".json", "application/json" },
+            { ".log", "text/plain" },
+            { ".pdf", "application/pdf" },
+            { ".png", "image/png" },
+            { ".svg", "image/svg+xml" },
+            { ".txt", "text/plain" },
+            { ".xls", "application/vnd.ms-excel" },
+            { ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            { ".xml", "application/xml" },
+            { ".zip", "application/zip" },
+        };
+
+        // Job runs save artefacts while the web API lists and loads them, so every access goes through this lock.
+        private readonly object _sync = new();
+        private readonly Dictionary<string, List<InMemoryFile>> _files = new();
 
         /// <summary>
         /// Save artifact.
@@ -22,26 +46,28 @@ namespace Jobbr.Server.Storage
         /// <param name="content">Artifact content to save.</param>
         public void Save(string container, string fileName, Stream content)
         {
-            if (_files.ContainsKey(container) == false)
-            {
-                _files.Add(container, new List<InMemoryFile>());
-            }
-
-            var list = _files[container];
-
-            var memoryStream = new MemoryStream();
+            using var memoryStream = new MemoryStream();
 
             content.CopyTo(memoryStream);
-
-            var data = memoryStream.ToArray();
 
             var item = new InMemoryFile
             {
                 Name = fileName,
-                Data = data
+                Data = memoryStream.ToArray()
             };
 
-            list.Add(item);
+            lock (_sync)
+            {
+                if (_files.TryGetValue(container, out var list) == false)
+                {
+                    list = new List<InMemoryFile>();
+                    _files.Add(container, list);
+                }
+
+                // Same behavior as a file system: saving a name again overwrites the earlier file.
+                list.RemoveAll(p => string.Equals(p.Name, fileName, StringComparison.OrdinalIgnoreCase));
+                list.Add(item);
+            }
         }
 
         /// <summary>
@@ -53,16 +79,19 @@ namespace Jobbr.Server.Storage
         /// <exception cref="FileNotFoundException">File not found.</exception>
         public Stream Load(string container, string fileName)
         {
-            var filesInContainer = GetFilesFromContainer(container);
+            InMemoryFile file;
 
-            var file = filesInContainer.FirstOrDefault(p => string.Equals(p.Name, fileName, StringComparison.OrdinalIgnoreCase));
+            lock (_sync)
+            {
+                file = GetFilesFromContainer(container).FirstOrDefault(p => string.Equals(p.Name, fileName, StringComparison.OrdinalIgnoreCase));
+            }
 
             if (file == null)
             {
                 throw new FileNotFoundException($"File {fileName} not found");
             }
 
-            return new MemoryStream(file.Data);
+            return new MemoryStream(file.Data, false);
         }
 
         /// <summary>
@@ -72,26 +101,41 @@ namespace Jobbr.Server.Storage
         /// <returns>List of artifacts.</returns>
         public List<JobbrArtefact> GetArtefacts(string container)
         {
-            var filesInContainer = GetFilesFromContainer(container);
-
-            return filesInContainer.Select(s => new JobbrArtefact { FileName = s.Name }).ToList();
+            lock (_sync)
+            {
+                return GetFilesFromContainer(container)
+                    .Select(s => new JobbrArtefact
+                    {
+                        FileName = s.Name,
+                        Size = s.Data.LongLength,
+                        MimeType = GetMimeType(s.Name),
+                    })
+                    .ToList();
+            }
         }
 
-        private IEnumerable<InMemoryFile> GetFilesFromContainer(string container)
+        private static string GetMimeType(string fileName)
         {
-            if (_files.ContainsKey(container) == false)
+            var extension = Path.GetExtension(fileName);
+
+            return extension != null && MimeTypes.TryGetValue(extension, out var mimeType) ? mimeType : DefaultMimeType;
+        }
+
+        private List<InMemoryFile> GetFilesFromContainer(string container)
+        {
+            if (_files.TryGetValue(container, out var files) == false)
             {
                 throw new ArgumentException("Container not found");
             }
 
-            return _files[container];
+            return files;
         }
 
         private class InMemoryFile
         {
-            public string Name { get; set; }
+            public string Name { get; init; }
 
-            public byte[] Data { get; set; }
+            public byte[] Data { get; init; }
         }
     }
 }

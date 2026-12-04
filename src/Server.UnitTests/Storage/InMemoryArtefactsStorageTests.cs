@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Jobbr.ComponentModel.ArtefactStorage;
 using Jobbr.Server.Storage;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -150,6 +151,68 @@ namespace Jobbr.Server.UnitTests.Storage
 
             // Act & Assert
             Should.Throw<FileNotFoundException>(() => _provider.Load(container, fileName), $"File {fileName} not found");
+        }
+
+        [TestMethod]
+        public void GetArtefacts_ShouldReturnSizeAndMimeType()
+        {
+            // Arrange
+            var content = Encoding.UTF8.GetBytes("{ \"key\": 1 }");
+            using var stream = new MemoryStream(content);
+            _provider.Save("container", "result.json", stream);
+
+            // Act
+            var artefact = _provider.GetArtefacts("container").Single();
+
+            // Assert
+            artefact.Size.ShouldBe(content.Length);
+            artefact.MimeType.ShouldBe("application/json");
+        }
+
+        [TestMethod]
+        public void GetArtefacts_UnknownExtension_ShouldReturnOctetStream()
+        {
+            // Arrange
+            using var stream = new MemoryStream();
+            _provider.Save("container", "result.unknown", stream);
+
+            // Act
+            var artefact = _provider.GetArtefacts("container").Single();
+
+            // Assert
+            artefact.MimeType.ShouldBe("application/octet-stream");
+        }
+
+        [TestMethod]
+        public void Save_SameFileNameTwice_ShouldOverwrite()
+        {
+            // Arrange
+            using var first = new MemoryStream(Encoding.UTF8.GetBytes("first"));
+            using var second = new MemoryStream(Encoding.UTF8.GetBytes("second"));
+            _provider.Save("container", "file.txt", first);
+
+            // Act
+            _provider.Save("container", "file.txt", second);
+
+            // Assert
+            _provider.GetArtefacts("container").Count.ShouldBe(1);
+            using var reader = new StreamReader(_provider.Load("container", "file.txt"));
+            reader.ReadToEnd().ShouldBe("second");
+        }
+
+        [TestMethod]
+        public void Save_ConcurrentSaves_ShouldKeepAllFiles()
+        {
+            // Act
+            Parallel.For(0, 1000, i =>
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(i.ToString()));
+                _provider.Save($"container-{i % 10}", $"file-{i}.txt", stream);
+                _provider.GetArtefacts($"container-{i % 10}");
+            });
+
+            // Assert
+            Enumerable.Range(0, 10).Sum(i => _provider.GetArtefacts($"container-{i}").Count).ShouldBe(1000);
         }
     }
 }
