@@ -24,6 +24,9 @@
     <PackageReference Include="SimpleInjector" Version="[5.6.0,)" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Jobbr.WebAPI.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ComponentModel\Management\Jobbr.ComponentModel.Management.csproj" />
     <ProjectReference Include="..\ComponentModel\Registration\Jobbr.ComponentModel.Registration.csproj" />
     <ProjectReference Include="..\WebAPI.Model\Jobbr.Server.WebAPI.Model.csproj">
