@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using Jobbr.ComponentModel.Execution;
 using Jobbr.ComponentModel.Execution.Model;
 using Jobbr.Server.ForkedExecution.BackChannel;
@@ -104,7 +105,7 @@ namespace Jobbr.Server.ForkedExecution.Tests.BackChannel
         }
 
         [TestMethod]
-        public void ArtefactEndpoint_SendForKnownJobRun_ReturnsAccepted()
+        public async Task ArtefactEndpoint_SendForKnownJobRun_ReturnsAccepted()
         {
             // Arrange
             var createdJobRun = _fakeStore.CreateFakeJobRun(DateTime.UtcNow);
@@ -120,7 +121,7 @@ namespace Jobbr.Server.ForkedExecution.Tests.BackChannel
             _controller.ControllerContext = new ControllerContext(actx);
 
             // Act
-            var statusResponse = _controller.AddArtefacts(createdJobRun.Id);
+            var statusResponse = await _controller.AddArtefacts(createdJobRun.Id);
 
             // Assert
             Assert.IsInstanceOfType(statusResponse, typeof(AcceptedResult));
@@ -130,7 +131,7 @@ namespace Jobbr.Server.ForkedExecution.Tests.BackChannel
         }
 
         [TestMethod]
-        public void ArtefactEndpoint_SendForUnknownJobRun_ReturnsNotFound()
+        public async Task ArtefactEndpoint_SendForUnknownJobRun_ReturnsNotFound()
         {
             // Arrange
             const int nonExistingJobRunId = 2491242;
@@ -138,7 +139,7 @@ namespace Jobbr.Server.ForkedExecution.Tests.BackChannel
             _progressChannelStoreMock.Setup(m => m.PublishArtefact(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<Stream>()));
 
             // Act
-            var statusResponse = _controller.AddArtefacts(nonExistingJobRunId); // TODO fix fileupload endpoint
+            var statusResponse = await _controller.AddArtefacts(nonExistingJobRunId); // TODO fix fileupload endpoint
 
             // Assert
             Assert.IsInstanceOfType(statusResponse, typeof(NotFoundResult));
