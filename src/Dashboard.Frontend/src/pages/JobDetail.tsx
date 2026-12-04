@@ -3,7 +3,7 @@ import { Card, Row, Col, Spinner, Alert, Table, Badge, Button } from 'react-boot
 import { useParams, useNavigate } from 'react-router-dom';
 import { useJob, useJobRunsByJobId, useTriggersByJobId, useUpdateTrigger } from '../hooks';
 import { JobTriggerDto } from '../types';
-import { safeFormatDate, renderParameter, formatEnhancedDuration } from '../utils/formatters';
+import { safeFormatDate, renderParameter, formatEnhancedDuration, parseUtcDate } from '../utils/formatters';
 import { isInstantTrigger, isScheduledTrigger, isRecurringTrigger } from '../utils/typeGuards';
 import CodeBlock from '../components/CodeBlock';
 import TriggerCreateModal from '../components/TriggerCreateModal';
@@ -278,7 +278,7 @@ const JobDetail: React.FC = () => {
                               
                               // Scheduled trigger - show formatted date/time
                               if (isScheduledTrigger(trigger)) {
-                                const date = new Date(trigger.startDateTimeUtc);
+                                const date = parseUtcDate(trigger.startDateTimeUtc);
                                 return (
                                   <div className="d-flex align-items-center">
                                     <i className="fas fa-calendar-alt text-info me-2" title="Scheduled"></i>

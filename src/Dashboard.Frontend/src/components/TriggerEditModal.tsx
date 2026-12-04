@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Modal, Row, Col, Spinner, Alert, Button, Form, ButtonGroup } from 'react-bootstrap';
 import { useTrigger, useUpdateTrigger } from '../hooks';
-import { renderParameter } from '../utils/formatters';
+import { renderParameter, toUtcInputValue, fromUtcInputValue } from '../utils/formatters';
 import { JobTriggerDto } from '../types';
 import { TriggerType, isValidTriggerType, isInstantTrigger, isScheduledTrigger, isRecurringTrigger } from '../utils/typeGuards';
 
@@ -59,10 +59,10 @@ const TriggerEditModal = ({
       // Type-specific fields using type guards
       if (isRecurringTrigger(trigger)) {
         setDefinition(trigger.definition || '');
-        setStartDateTimeUtc(trigger.startDateTimeUtc ? trigger.startDateTimeUtc.slice(0, 16) : '');
-        setEndDateTimeUtc(trigger.endDateTimeUtc ? trigger.endDateTimeUtc.slice(0, 16) : '');
+        setStartDateTimeUtc(toUtcInputValue(trigger.startDateTimeUtc));
+        setEndDateTimeUtc(toUtcInputValue(trigger.endDateTimeUtc));
       } else if (isScheduledTrigger(trigger)) {
-        setStartDateTimeUtc(trigger.startDateTimeUtc ? trigger.startDateTimeUtc.slice(0, 16) : '');
+        setStartDateTimeUtc(toUtcInputValue(trigger.startDateTimeUtc));
       } else if (isInstantTrigger(trigger)) {
         setDelayedMinutes(trigger.delayedMinutes || 0);
       }
@@ -139,15 +139,15 @@ const TriggerEditModal = ({
         updatedTrigger = {
           triggerType: 'Scheduled' as const,
           ...baseProps,
-          startDateTimeUtc: startDateTimeUtc + ':00',
+          startDateTimeUtc: fromUtcInputValue(startDateTimeUtc),
         };
       } else if (triggerType === 'Recurring') {
         updatedTrigger = {
           triggerType: 'Recurring' as const,
           ...baseProps,
           definition: definition.trim(),
-          startDateTimeUtc: startDateTimeUtc ? startDateTimeUtc + ':00' : undefined,
-          endDateTimeUtc: endDateTimeUtc ? endDateTimeUtc + ':00' : undefined,
+          startDateTimeUtc: startDateTimeUtc ? fromUtcInputValue(startDateTimeUtc) : undefined,
+          endDateTimeUtc: endDateTimeUtc ? fromUtcInputValue(endDateTimeUtc) : undefined,
         };
       } else {
         setError('Invalid trigger type');

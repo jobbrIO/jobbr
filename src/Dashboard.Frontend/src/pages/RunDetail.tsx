@@ -3,7 +3,7 @@ import { Card, Row, Col, Spinner, Alert, Badge, Button, Table, Dropdown, ButtonG
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApi } from '../context/useApi';
 import { useJobRun } from '../hooks';
-import { safeFormatDate, formatFileSize, renderParameter } from '../utils/formatters';
+import { safeFormatDate, formatFileSize, renderParameter, parseUtcDate } from '../utils/formatters';
 import CodeBlock from '../components/CodeBlock';
 
 const RunDetail: React.FC = () => {
@@ -40,8 +40,8 @@ const RunDetail: React.FC = () => {
       return '-';
     }
     
-    const start = new Date(jobRun.actualStartUtc);
-    const end = new Date(jobRun.actualEndUtc);
+    const start = parseUtcDate(jobRun.actualStartUtc);
+    const end = parseUtcDate(jobRun.actualEndUtc);
     const durationMs = end.getTime() - start.getTime();
     
     const hours = Math.floor(durationMs / (1000 * 60 * 60));
