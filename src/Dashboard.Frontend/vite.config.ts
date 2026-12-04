@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   css: {
@@ -20,16 +20,18 @@ export default defineConfig({
     outDir: 'dist',
     assetsDir: 'assets',
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          router: ['react-router-dom'],
-          bootstrap: ['bootstrap', 'react-bootstrap'],
-          smoothie: ['smoothie'],
-        }
-      }
-    }
+        codeSplitting: {
+          groups: [
+            { name: 'vendor', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'router', test: /[\\/]node_modules[\\/](react-router|react-router-dom)[\\/]/ },
+            { name: 'bootstrap', test: /[\\/]node_modules[\\/](bootstrap|react-bootstrap)[\\/]/ },
+            { name: 'smoothie', test: /[\\/]node_modules[\\/]smoothie[\\/]/ },
+          ],
+        },
+      },
+    },
   },
   server: {
     port: 1338,
