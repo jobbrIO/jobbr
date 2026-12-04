@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using Jobbr.ComponentModel.JobStorage.Model;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -66,6 +67,7 @@ namespace Jobbr.Server.IntegrationTests.Integration.Management
 
             Assert.IsNotNull(artefacts);
             Assert.AreEqual(2, artefacts.Count);
+            CollectionAssert.AreEquivalent(new[] { "file1.txt", "file3.txt" }, artefacts.Select(a => a.Filename).ToArray());
         }
 
         [TestMethod]
