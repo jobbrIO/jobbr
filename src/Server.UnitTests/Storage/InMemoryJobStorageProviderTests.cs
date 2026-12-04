@@ -712,5 +712,48 @@ namespace Jobbr.Server.UnitTests.Storage
             // Assert
             _provider.GetJobById(job.Id).UpdatedDateTimeUtc.ShouldNotBeNull().ShouldBeInRange(DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow);
         }
+
+        [TestMethod]
+        public void GetJobRunById_AfterTriggerUpdate_ShouldReturnCurrentTrigger()
+        {
+            // Arrange
+            var job = new Job { UniqueName = "my-job" };
+            _provider.AddJob(job);
+            var trigger = new RecurringTrigger { Definition = "*/5 * * * *" };
+            _provider.AddTrigger(job.Id, trigger);
+            var jobRun = new JobRun { Job = _provider.GetJobById(job.Id), Trigger = _provider.GetTriggerById(job.Id, trigger.Id) };
+            _provider.AddJobRun(jobRun);
+
+            // Act
+            _provider.Update(job.Id, new RecurringTrigger { Id = trigger.Id, JobId = job.Id, Definition = "0 12 * * *" });
+            _provider.Update(new Job { Id = job.Id, UniqueName = "renamed-job" });
+
+            // Assert
+            var result = _provider.GetJobRunById(jobRun.Id);
+            result.Trigger.ShouldBeOfType<RecurringTrigger>().Definition.ShouldBe("0 12 * * *");
+            result.Job.UniqueName.ShouldBe("renamed-job");
+            _provider.GetJobRunsByJobId((int)job.Id).Items.Single().Trigger.ShouldBeOfType<RecurringTrigger>().Definition.ShouldBe("0 12 * * *");
+        }
+
+        [TestMethod]
+        public void GetJobRuns_AfterJobAndTriggerUpdate_ShouldFilterOnCurrentValues()
+        {
+            // Arrange
+            var job = new Job { UniqueName = "my-job" };
+            _provider.AddJob(job);
+            var trigger = new InstantTrigger { UserDisplayName = "alice" };
+            _provider.AddTrigger(job.Id, trigger);
+            _provider.AddJobRun(new JobRun { Job = _provider.GetJobById(job.Id), Trigger = _provider.GetTriggerById(job.Id, trigger.Id) });
+
+            // Act
+            _provider.Update(job.Id, new InstantTrigger { Id = trigger.Id, JobId = job.Id, UserDisplayName = "bob" });
+            _provider.Update(new Job { Id = job.Id, UniqueName = "renamed-job" });
+
+            // Assert
+            _provider.GetJobRuns(jobUniqueNameFilter: "renamed-job").TotalItems.ShouldBe(1);
+            _provider.GetJobRuns(jobUniqueNameFilter: "my-job").TotalItems.ShouldBe(0);
+            _provider.GetJobRunsByUserDisplayName("bob").TotalItems.ShouldBe(1);
+            _provider.GetJobRunsByUserDisplayName("alice").TotalItems.ShouldBe(0);
+        }
     }
 }
