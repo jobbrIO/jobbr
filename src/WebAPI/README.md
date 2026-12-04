@@ -33,7 +33,7 @@ using Jobbr.Server.WebAPI;
 // ....
 
 // Create a new builder which helps to setup your JobbrServer
-var builder = new JobbrBuilder();
+var builder = new JobbrBuilder(loggerFactory);
 
 // Register the extension
 builder.AddWebApi();
@@ -85,7 +85,6 @@ This software is licenced under GPLv3. See [LICENSE](LICENSE) and the related li
 # Acknowledgements
 
 Jobbr Server is based on the following awesome libraries:
-* [LibLog](https://github.com/damianh/LibLog) [(MIT)](https://github.com/damianh/LibLog/blob/master/licence.txt)
 * [Microsoft.AspNet.WebApi.Client](https://www.asp.net/web-api) [(MS .NET Library Eula)](https://www.microsoft.com/web/webpi/eula/net_library_eula_enu.htm)
 * [Microsoft.AspNet.WebApi.Core](https://www.asp.net/web-api) [(MS .NET Library Eula)](https://www.microsoft.com/web/webpi/eula/net_library_eula_enu.htm)
 * [Microsoft.AspNet.WebApi.Owin](https://www.asp.net/web-api) [(MS .NET Library Eula)](https://www.microsoft.com/web/webpi/eula/net_library_eula_enu.htm)
