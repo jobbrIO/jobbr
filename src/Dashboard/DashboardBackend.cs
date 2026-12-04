@@ -7,7 +7,6 @@ using Jobbr.Dashboard.Controller;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using SimpleInjector;
 
@@ -22,9 +21,11 @@ public class DashboardBackend : IJobbrComponent
     private readonly ILogger _logger;
     private readonly InstanceProducer[] _serviceContainer;
 
-    private static readonly Lazy<IFileProvider> VirtualFileSystemProvider = new(CreateVirtualFileSystemProvider);
+    private const string AppZipResource = "dashboard-app.zip";
 
-    private readonly IFileProvider _virtualFileSystemProvider;
+    private static readonly Lazy<ZipFileContentProvider> VirtualFileSystemProvider = new(CreateVirtualFileSystemProvider);
+
+    private readonly ZipFileContentProvider _virtualFileSystemProvider;
     private IWebHost _webHost;
 
     /// <summary>
@@ -51,6 +52,11 @@ public class DashboardBackend : IJobbrComponent
         if (string.IsNullOrWhiteSpace(_configuration.BackendAddress))
         {
             throw new ArgumentException("Unable to start DashboardBackend when no backend URL is specified.", nameof(_configuration.BackendAddress));
+        }
+
+        if (!_virtualFileSystemProvider.HasIndex)
+        {
+            _logger.LogError("The embedded resource '{resourceName}' has no index.html at its root, so the dashboard can't be loaded. Check that the frontend build succeeded and that the zip got packaged from its output directory.", FindAppZipResourceName());
         }
 
         _webHost = new WebHostBuilder()
@@ -122,19 +128,21 @@ public class DashboardBackend : IJobbrComponent
         Dispose(true);
     }
 
-    private static IFileProvider CreateVirtualFileSystemProvider()
+    private static string FindAppZipResourceName()
     {
-        const string appZipResource = "dashboard-app.zip";
+        return Assembly.GetExecutingAssembly().GetManifestResourceNames().FirstOrDefault(p => p.EndsWith(AppZipResource));
+    }
 
-        var assembly = Assembly.GetExecutingAssembly();
-        var dashboardZipEmbeddedResourceName = assembly.GetManifestResourceNames().FirstOrDefault(p => p.EndsWith(appZipResource));
+    private static ZipFileContentProvider CreateVirtualFileSystemProvider()
+    {
+        var dashboardZipEmbeddedResourceName = FindAppZipResourceName();
 
         if (dashboardZipEmbeddedResourceName == null)
         {
             throw new NullReferenceException("Could not find dashboard-app.zip in the entry assembly. Please make sure dashboard-app.zip is included in your jobbr server project and build action is set to Embedded Resource");
         }
 
-        using var zipStream = assembly.GetManifestResourceStream(dashboardZipEmbeddedResourceName);
+        using var zipStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(dashboardZipEmbeddedResourceName);
 
         return new ZipFileContentProvider(zipStream);
     }
