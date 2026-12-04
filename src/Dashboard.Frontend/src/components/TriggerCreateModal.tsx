@@ -145,7 +145,7 @@ const TriggerCreateModal = ({
       <Modal.Header closeButton>
         <Modal.Title>
           <i className="fas fa-plus me-2"></i>
-          Create Trigger {job && `for ${job.title}`}
+          Create Trigger {job && `for ${job.title || job.uniqueName}`}
         </Modal.Title>
       </Modal.Header>
       <Modal.Body>
