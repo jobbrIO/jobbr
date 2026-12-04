@@ -30,6 +30,9 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Jobbr.Dashboard.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ComponentModel\ArtefactStorage\Jobbr.ComponentModel.ArtefactStorage.csproj" />
     <ProjectReference Include="..\ComponentModel\Execution\Jobbr.ComponentModel.Execution.csproj" />
     <ProjectReference Include="..\ComponentModel\Management\Jobbr.ComponentModel.Management.csproj" />
