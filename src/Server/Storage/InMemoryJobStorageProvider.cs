@@ -114,7 +114,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRuns(int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort)
         {
-            return QueryJobRuns(_ => true, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
+            return QueryJobRuns((_, _) => true, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -128,7 +128,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
-            return QueryJobRuns(jr => jr.Job?.Id == jobId, page, pageSize, null, null, null, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
+            return QueryJobRuns((jr, _) => jr.Job?.Id == jobId, page, pageSize, null, null, null, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -143,7 +143,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByTriggerId(long jobId, long triggerId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
-            return QueryJobRuns(jr => jr.Trigger?.Id == triggerId && jr.Job?.Id == jobId, page, pageSize, null, null, null, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
+            return QueryJobRuns((jr, _) => jr.Trigger?.Id == triggerId && jr.Job?.Id == jobId, page, pageSize, null, null, null, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -174,8 +174,8 @@ namespace Jobbr.Server.Storage
                 return _localJobRuns
                     .Where(jr => jr.Trigger?.Id == triggerId && jr.Job?.Id == jobId && jr.Deleted == false && jr.ActualEndDateTimeUtc < utcNow)
                     .OrderByDescending(jr => jr.ActualEndDateTimeUtc)
-                    .FirstOrDefault()
-                    .Clone();
+                    .Select(CloneWithCurrentReferences)
+                    .FirstOrDefault();
             }
         }
 
@@ -193,8 +193,8 @@ namespace Jobbr.Server.Storage
                 return _localJobRuns
                     .Where(jr => jr.Trigger?.Id == triggerId && jr.Job?.Id == jobId && jr.Deleted == false && jr.State == JobRunStates.Scheduled && jr.PlannedStartDateTimeUtc >= utcNow)
                     .OrderBy(jr => jr.PlannedStartDateTimeUtc)
-                    .FirstOrDefault()
-                    .Clone();
+                    .Select(CloneWithCurrentReferences)
+                    .FirstOrDefault();
             }
         }
 
@@ -212,7 +212,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByState(JobRunStates state, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort)
         {
-            return QueryJobRuns(jr => jr.State == state, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
+            return QueryJobRuns((jr, _) => jr.State == state, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -229,7 +229,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByStates(JobRunStates[] states, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort)
         {
-            return QueryJobRuns(jr => states.Contains(jr.State), page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
+            return QueryJobRuns((jr, _) => states.Contains(jr.State), page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -245,7 +245,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Found job runs as a paged list.</returns>
         public PagedResult<JobRun> GetJobRunsByUserId(string userId, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, bool showDeleted = false, params string[] sort)
         {
-            return QueryJobRuns(jr => string.Equals(jr.Trigger?.UserId, userId, StringComparison.OrdinalIgnoreCase), page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, showDeleted, sort, o => o.Id);
+            return QueryJobRuns((_, trigger) => string.Equals(trigger?.UserId, userId, StringComparison.OrdinalIgnoreCase), page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, showDeleted, sort, o => o.Id);
         }
 
         /// <summary>
@@ -261,7 +261,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Found job runs as a paged result.</returns>
         public PagedResult<JobRun> GetJobRunsByUserDisplayName(string userDisplayName, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, bool showDeleted = false, params string[] sort)
         {
-            return QueryJobRuns(jr => string.Equals(jr.Trigger?.UserDisplayName, userDisplayName, StringComparison.OrdinalIgnoreCase), page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, showDeleted, sort, o => o.Id);
+            return QueryJobRuns((_, trigger) => string.Equals(trigger?.UserDisplayName, userDisplayName, StringComparison.OrdinalIgnoreCase), page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, showDeleted, sort, o => o.Id);
         }
 
         /// <summary>
@@ -324,7 +324,7 @@ namespace Jobbr.Server.Storage
         {
             lock (_sync)
             {
-                return _localJobRuns.FirstOrDefault(j => j.Id == id).Clone();
+                return CloneWithCurrentReferences(_localJobRuns.FirstOrDefault(j => j.Id == id));
             }
         }
 
@@ -548,7 +548,7 @@ namespace Jobbr.Server.Storage
             }
         }
 
-        private static PagedResult<T> ToPagedResult<T>(IEnumerable<T> sorted, int page, int pageSize)
+        private static PagedResult<T> ToPagedResult<T>(IEnumerable<T> sorted, int page, int pageSize, Func<T, T> clone = null)
         {
             var all = sorted.ToList();
 
@@ -556,7 +556,7 @@ namespace Jobbr.Server.Storage
             {
                 Page = page,
                 PageSize = pageSize,
-                Items = all.Skip((page - 1) * pageSize).Take(pageSize).ToList().Clone(),
+                Items = all.Skip((page - 1) * pageSize).Take(pageSize).Select(clone ?? (item => item.Clone())).ToList(),
                 TotalItems = all.Count,
             };
         }
@@ -564,6 +564,11 @@ namespace Jobbr.Server.Storage
         private static bool ContainsText(string value, string query)
         {
             return value != null && value.Contains(query, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private JobRun CloneWithCurrentReferences(JobRun jobRun)
+        {
+            return new CurrentReferences(_localJobs, _localTriggers).Clone(jobRun);
         }
 
         private void AddTriggerInternal(long jobId, JobTriggerBase trigger)
@@ -591,17 +596,20 @@ namespace Jobbr.Server.Storage
             }
         }
 
-        private PagedResult<JobRun> QueryJobRuns(Func<JobRun, bool> predicate, int page, int pageSize, string jobTypeFilter, string jobUniqueNameFilter, string query, bool showDeleted, string[] sort, Func<JobRun, object> defaultOrderDescending)
+        // The predicate gets the current trigger of the run, see CurrentReferences.
+        private PagedResult<JobRun> QueryJobRuns(Func<JobRun, JobTriggerBase, bool> predicate, int page, int pageSize, string jobTypeFilter, string jobUniqueNameFilter, string query, bool showDeleted, string[] sort, Func<JobRun, object> defaultOrderDescending)
         {
             lock (_sync)
             {
-                var enumerable = ApplyFilters(jobTypeFilter, jobUniqueNameFilter, query, _localJobRuns.Where(predicate).Where(jr => showDeleted || jr.Deleted == false));
+                var references = new CurrentReferences(_localJobs, _localTriggers);
+                var enumerable = _localJobRuns.Where(jr => (showDeleted || jr.Deleted == false) && predicate(jr, references.TriggerOf(jr)));
+                enumerable = ApplyFilters(jobTypeFilter, jobUniqueNameFilter, query, enumerable, references.JobOf);
 
                 enumerable = sort == null || sort.Length == 0
                     ? enumerable.OrderByDescending(defaultOrderDescending)
                     : ApplySorting(sort, enumerable, _jobRunOrderByMapping);
 
-                return ToPagedResult(enumerable, page, pageSize);
+                return ToPagedResult(enumerable, page, pageSize, references.Clone);
             }
         }
 
@@ -652,21 +660,21 @@ namespace Jobbr.Server.Storage
             return enumerable;
         }
 
-        private static IEnumerable<JobRun> ApplyFilters(string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<JobRun> enumerable)
+        private static IEnumerable<JobRun> ApplyFilters(string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<JobRun> enumerable, Func<JobRun, Job> jobOf)
         {
             if (string.IsNullOrWhiteSpace(jobTypeFilter) == false)
             {
-                enumerable = enumerable.Where(p => string.Equals(p.Job?.Type, jobTypeFilter, StringComparison.OrdinalIgnoreCase));
+                enumerable = enumerable.Where(p => string.Equals(jobOf(p)?.Type, jobTypeFilter, StringComparison.OrdinalIgnoreCase));
             }
 
             if (string.IsNullOrWhiteSpace(jobUniqueNameFilter) == false)
             {
-                enumerable = enumerable.Where(p => string.Equals(p.Job?.UniqueName, jobUniqueNameFilter, StringComparison.OrdinalIgnoreCase));
+                enumerable = enumerable.Where(p => string.Equals(jobOf(p)?.UniqueName, jobUniqueNameFilter, StringComparison.OrdinalIgnoreCase));
             }
 
             if (string.IsNullOrWhiteSpace(query) == false)
             {
-                enumerable = enumerable.Where(p => ContainsText(p.InstanceParameters, query) || ContainsText(p.JobParameters, query) || ContainsText(p.Job?.Title, query) || ContainsText(p.Job?.Type, query) || ContainsText(p.Job?.UniqueName, query));
+                enumerable = enumerable.Where(p => ContainsText(p.InstanceParameters, query) || ContainsText(p.JobParameters, query) || ContainsText(jobOf(p)?.Title, query) || ContainsText(jobOf(p)?.Type, query) || ContainsText(jobOf(p)?.UniqueName, query));
             }
 
             return enumerable;
@@ -708,6 +716,45 @@ namespace Jobbr.Server.Storage
             }
 
             return ordered ?? enumerable;
+        }
+
+        // A run only holds a snapshot of its trigger and job, so an edited trigger would still show its old
+        // definition. MsSql joins the current rows instead, this does the same with the stored objects.
+        // Only the returned runs get cloned, queries filter on the stored objects.
+        private sealed class CurrentReferences
+        {
+            private readonly Dictionary<long, Job> _jobs;
+            private readonly Dictionary<long, JobTriggerBase> _triggers;
+
+            public CurrentReferences(IEnumerable<Job> jobs, IEnumerable<JobTriggerBase> triggers)
+            {
+                _jobs = jobs.ToDictionary(j => j.Id);
+                _triggers = triggers.ToDictionary(t => t.Id);
+            }
+
+            public Job JobOf(JobRun jobRun)
+            {
+                return jobRun.Job != null && _jobs.TryGetValue(jobRun.Job.Id, out var job) ? job : jobRun.Job;
+            }
+
+            public JobTriggerBase TriggerOf(JobRun jobRun)
+            {
+                return jobRun.Trigger != null && _triggers.TryGetValue(jobRun.Trigger.Id, out var trigger) ? trigger : jobRun.Trigger;
+            }
+
+            public JobRun Clone(JobRun jobRun)
+            {
+                if (jobRun == null)
+                {
+                    return null;
+                }
+
+                var clone = jobRun.Clone();
+                clone.Job = JobOf(jobRun).Clone();
+                clone.Trigger = TriggerOf(jobRun).Clone();
+
+                return clone;
+            }
         }
     }
 }
