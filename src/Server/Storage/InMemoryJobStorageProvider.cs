@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using Jobbr.ComponentModel.JobStorage;
@@ -42,12 +41,22 @@ namespace Jobbr.Server.Storage
             { nameof(JobRun.JobParameters), e => e.JobParameters },
             { nameof(JobRun.PlannedStartDateTimeUtc), e => e.PlannedStartDateTimeUtc },
             { nameof(JobRun.ActualEndDateTimeUtc), e => e.ActualEndDateTimeUtc },
-            { nameof(JobRun.EstimatedEndDateTimeUtc), e => e.EstimatedEndDateTimeUtc }
+            { nameof(JobRun.EstimatedEndDateTimeUtc), e => e.EstimatedEndDateTimeUtc },
+            { nameof(JobRun.State), e => e.State },
+            { nameof(JobRun.Progress), e => e.Progress }
         };
+
+        // Guards every list and ID counter below. Jobbr reads and writes the storage from the scheduler,
+        // the executor and the web API at the same time.
+        private readonly object _sync = new();
 
         private readonly List<JobTriggerBase> _localTriggers = new();
         private readonly List<Job> _localJobs = new();
         private readonly List<JobRun> _localJobRuns = new();
+
+        private long _lastJobId;
+        private long _lastTriggerId;
+        private long _lastJobRunId;
 
         /// <summary>
         /// Get job triggers by job ID.
@@ -59,19 +68,12 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged list of job triggers.</returns>
         public PagedResult<JobTriggerBase> GetTriggersByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false)
         {
-            var enumerable = _localTriggers.Where(t => t.JobId == jobId);
-
-            enumerable = ApplyFiltersAndPaging(page, pageSize, null, null, null, enumerable, out var totalItems);
-
-            var list = enumerable.ToList().Clone();
-
-            return new PagedResult<JobTriggerBase>
+            lock (_sync)
             {
-                Page = page,
-                PageSize = pageSize,
-                Items = list,
-                TotalItems = totalItems,
-            };
+                var enumerable = ApplyFilters(null, null, null, _localTriggers.Where(t => t.JobId == jobId && (showDeleted || t.Deleted == false)));
+
+                return ToPagedResult(enumerable.OrderByDescending(t => t.IsActive).ThenBy(t => t.Id), page, pageSize);
+            }
         }
 
         /// <summary>
@@ -86,28 +88,17 @@ namespace Jobbr.Server.Storage
         /// <returns>A paged list result of active triggers.</returns>
         public PagedResult<JobTriggerBase> GetActiveTriggers(int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, params string[] sort)
         {
-            var enumerable = _localTriggers.Where(t => t.IsActive);
-
-            enumerable = ApplyFiltersAndPaging(page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, enumerable, out var totalItems);
-
-            if (sort == null || sort.Length == 0)
+            lock (_sync)
             {
-                enumerable = enumerable.OrderByDescending(o => o.CreatedDateTimeUtc);
+                var deletedJobIds = _localJobs.Where(j => j.Deleted).Select(j => j.Id).ToList();
+                var enumerable = ApplyFilters(jobTypeFilter, jobUniqueNameFilter, query, _localTriggers.Where(t => t.IsActive && t.Deleted == false && deletedJobIds.Contains(t.JobId) == false));
+
+                enumerable = sort == null || sort.Length == 0
+                    ? enumerable.OrderByDescending(o => o.CreatedDateTimeUtc)
+                    : ApplySorting(sort, enumerable, _triggerOrderByMapping);
+
+                return ToPagedResult(enumerable, page, pageSize);
             }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _triggerOrderByMapping);
-            }
-
-            var list = enumerable.ToList().Clone();
-
-            return new PagedResult<JobTriggerBase>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = list,
-                TotalItems = totalItems,
-            };
         }
 
         /// <summary>
@@ -123,24 +114,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRuns(int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort)
         {
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, _localJobRuns, out var totalItems);
-
-            if (sort == null || sort.Length == 0)
-            {
-                enumerable = enumerable.OrderByDescending(o => o.PlannedStartDateTimeUtc);
-            }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobRunOrderByMapping);
-            }
-
-            return new PagedResult<JobRun>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
+            return QueryJobRuns(_ => true, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -154,24 +128,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, null, null, null, _localJobRuns, out var totalItems);
-
-            if (sort == null || sort.Length == 0)
-            {
-                enumerable = enumerable.OrderByDescending(o => o.PlannedStartDateTimeUtc);
-            }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobRunOrderByMapping);
-            }
-
-            return new PagedResult<JobRun>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
+            return QueryJobRuns(jr => jr.Job?.Id == jobId, page, pageSize, null, null, null, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -186,24 +143,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByTriggerId(long jobId, long triggerId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, null, null, null, _localJobRuns.Where(p => p.Trigger.Id == triggerId), out var totalItems);
-
-            if (sort == null || sort.Length == 0)
-            {
-                enumerable = enumerable.OrderByDescending(o => o.PlannedStartDateTimeUtc);
-            }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobRunOrderByMapping);
-            }
-
-            return new PagedResult<JobRun>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
+            return QueryJobRuns(jr => jr.Trigger?.Id == triggerId && jr.Job?.Id == jobId, page, pageSize, null, null, null, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -214,7 +154,10 @@ namespace Jobbr.Server.Storage
         /// <returns>Found job trigger.</returns>
         public JobTriggerBase GetTriggerById(long jobId, long triggerId)
         {
-            return _localTriggers.FirstOrDefault(t => t.Id == triggerId).Clone();
+            lock (_sync)
+            {
+                return _localTriggers.FirstOrDefault(t => t.Id == triggerId && t.JobId == jobId).Clone();
+            }
         }
 
         /// <summary>
@@ -226,7 +169,14 @@ namespace Jobbr.Server.Storage
         /// <returns>Last job run.</returns>
         public JobRun GetLastJobRunByTriggerId(long jobId, long triggerId, DateTime utcNow)
         {
-            return _localJobRuns.FirstOrDefault(jr => jr.Trigger.Id == triggerId && jr.ActualEndDateTimeUtc < utcNow).Clone();
+            lock (_sync)
+            {
+                return _localJobRuns
+                    .Where(jr => jr.Trigger?.Id == triggerId && jr.Job?.Id == jobId && jr.Deleted == false && jr.ActualEndDateTimeUtc < utcNow)
+                    .OrderByDescending(jr => jr.ActualEndDateTimeUtc)
+                    .FirstOrDefault()
+                    .Clone();
+            }
         }
 
         /// <summary>
@@ -238,7 +188,14 @@ namespace Jobbr.Server.Storage
         /// <returns>Next job run.</returns>
         public JobRun GetNextJobRunByTriggerId(long jobId, long triggerId, DateTime utcNow)
         {
-            return _localJobRuns.FirstOrDefault(jr => jr.Trigger.Id == triggerId && jr.PlannedStartDateTimeUtc >= utcNow).Clone();
+            lock (_sync)
+            {
+                return _localJobRuns
+                    .Where(jr => jr.Trigger?.Id == triggerId && jr.Job?.Id == jobId && jr.Deleted == false && jr.State == JobRunStates.Scheduled && jr.PlannedStartDateTimeUtc >= utcNow)
+                    .OrderBy(jr => jr.PlannedStartDateTimeUtc)
+                    .FirstOrDefault()
+                    .Clone();
+            }
         }
 
         /// <summary>
@@ -255,24 +212,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByState(JobRunStates state, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort)
         {
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, _localJobRuns.Where(p => p.State == state), out var totalItems);
-
-            if (sort == null || sort.Length == 0)
-            {
-                enumerable = enumerable.OrderByDescending(o => o.PlannedStartDateTimeUtc);
-            }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobRunOrderByMapping);
-            }
-
-            return new PagedResult<JobRun>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
+            return QueryJobRuns(jr => jr.State == state, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -289,26 +229,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Paged result of job runs.</returns>
         public PagedResult<JobRun> GetJobRunsByStates(JobRunStates[] states, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort)
         {
-            int totalItems;
-
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, _localJobRuns.Where(p => states.Contains(p.State)), out totalItems);
-
-            if (sort == null || sort.Length == 0)
-            {
-                enumerable = enumerable.OrderByDescending(o => o.PlannedStartDateTimeUtc);
-            }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobRunOrderByMapping);
-            }
-
-            return new PagedResult<JobRun>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
+            return QueryJobRuns(jr => states.Contains(jr.State), page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
 
         /// <summary>
@@ -324,26 +245,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Found job runs as a paged list.</returns>
         public PagedResult<JobRun> GetJobRunsByUserId(string userId, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, bool showDeleted = false, params string[] sort)
         {
-            int totalItems;
-
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, _localJobRuns.Where(p => string.Equals(p.Trigger.UserId, userId, StringComparison.OrdinalIgnoreCase)), out totalItems);
-
-            if (sort == null || sort.Length == 0)
-            {
-                enumerable = enumerable.OrderByDescending(o => o.Id);
-            }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobRunOrderByMapping);
-            }
-
-            return new PagedResult<JobRun>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
+            return QueryJobRuns(jr => string.Equals(jr.Trigger?.UserId, userId, StringComparison.OrdinalIgnoreCase), page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, showDeleted, sort, o => o.Id);
         }
 
         /// <summary>
@@ -359,24 +261,7 @@ namespace Jobbr.Server.Storage
         /// <returns>Found job runs as a paged result.</returns>
         public PagedResult<JobRun> GetJobRunsByUserDisplayName(string userDisplayName, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, bool showDeleted = false, params string[] sort)
         {
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, _localJobRuns.Where(p => string.Equals(p.Trigger.UserDisplayName, userDisplayName, StringComparison.OrdinalIgnoreCase)), out var totalItems);
-
-            if (sort == null || sort.Length == 0)
-            {
-                enumerable = enumerable.OrderByDescending(o => o.Id);
-            }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobRunOrderByMapping);
-            }
-
-            return new PagedResult<JobRun>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
+            return QueryJobRuns(jr => string.Equals(jr.Trigger?.UserDisplayName, userDisplayName, StringComparison.OrdinalIgnoreCase), page, pageSize, jobTypeFilter, jobUniqueNameFilter, null, showDeleted, sort, o => o.Id);
         }
 
         /// <summary>
@@ -392,26 +277,16 @@ namespace Jobbr.Server.Storage
         /// <returns>Found jobs as a paged result.</returns>
         public PagedResult<Job> GetJobs(int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort)
         {
-            int totalItems;
-
-            var enumerable = ApplyFiltersAndPaging(page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, _localJobs, out totalItems);
-
-            if (sort == null || sort.Length == 0)
+            lock (_sync)
             {
-                enumerable = enumerable.OrderByDescending(o => o.CreatedDateTimeUtc);
+                var enumerable = ApplyFilters(jobTypeFilter, jobUniqueNameFilter, query, _localJobs.Where(j => showDeleted || j.Deleted == false));
+
+                enumerable = sort == null || sort.Length == 0
+                    ? enumerable.OrderByDescending(o => o.CreatedDateTimeUtc)
+                    : ApplySorting(sort, enumerable, _jobOrderByMapping);
+
+                return ToPagedResult(enumerable, page, pageSize);
             }
-            else
-            {
-                enumerable = ApplySorting(sort, enumerable, _jobOrderByMapping);
-            }
-
-            return new PagedResult<Job>
-            {
-                Page = page,
-                PageSize = pageSize,
-                Items = enumerable.ToList(),
-                TotalItems = totalItems,
-            };
         }
 
         /// <summary>
@@ -421,7 +296,10 @@ namespace Jobbr.Server.Storage
         /// <returns>The job.</returns>
         public Job GetJobById(long id)
         {
-            return _localJobs.FirstOrDefault(j => j.Id == id).Clone();
+            lock (_sync)
+            {
+                return _localJobs.FirstOrDefault(j => j.Id == id).Clone();
+            }
         }
 
         /// <summary>
@@ -431,7 +309,10 @@ namespace Jobbr.Server.Storage
         /// <returns>The found job.</returns>
         public Job GetJobByUniqueName(string identifier)
         {
-            return _localJobs.FirstOrDefault(j => string.Equals(j.UniqueName, identifier, StringComparison.OrdinalIgnoreCase)).Clone();
+            lock (_sync)
+            {
+                return _localJobs.FirstOrDefault(j => string.Equals(j.UniqueName, identifier, StringComparison.OrdinalIgnoreCase)).Clone();
+            }
         }
 
         /// <summary>
@@ -441,7 +322,10 @@ namespace Jobbr.Server.Storage
         /// <returns>Found job run or null.</returns>
         public JobRun GetJobRunById(long id)
         {
-            return _localJobRuns.FirstOrDefault(j => j.Id == id).Clone();
+            lock (_sync)
+            {
+                return _localJobRuns.FirstOrDefault(j => j.Id == id).Clone();
+            }
         }
 
         /// <summary>
@@ -450,9 +334,12 @@ namespace Jobbr.Server.Storage
         /// <param name="job">Job to add.</param>
         public void AddJob(Job job)
         {
-            var maxJobId = _localJobs.Count + 1;
-            job.Id = maxJobId;
-            _localJobs.Add(job);
+            lock (_sync)
+            {
+                job.Id = ++_lastJobId;
+                job.CreatedDateTimeUtc ??= DateTime.UtcNow;
+                _localJobs.Add(job);
+            }
         }
 
         /// <summary>
@@ -462,10 +349,7 @@ namespace Jobbr.Server.Storage
         /// <param name="trigger">Trigger to add.</param>
         public void AddTrigger(long jobId, RecurringTrigger trigger)
         {
-            var newTriggerId = _localTriggers.Count + 1;
-            trigger.Id = newTriggerId;
-            trigger.JobId = jobId;
-            _localTriggers.Add(trigger);
+            AddTriggerInternal(jobId, trigger);
         }
 
         /// <summary>
@@ -475,10 +359,7 @@ namespace Jobbr.Server.Storage
         /// <param name="trigger">Trigger to add.</param>
         public void AddTrigger(long jobId, InstantTrigger trigger)
         {
-            var newTriggerId = _localTriggers.Count + 1;
-            trigger.Id = newTriggerId;
-            trigger.JobId = jobId;
-            _localTriggers.Add(trigger);
+            AddTriggerInternal(jobId, trigger);
         }
 
         /// <summary>
@@ -488,10 +369,7 @@ namespace Jobbr.Server.Storage
         /// <param name="trigger">Trigger to add.</param>
         public void AddTrigger(long jobId, ScheduledTrigger trigger)
         {
-            var newTriggerId = _localTriggers.Count + 1;
-            trigger.Id = newTriggerId;
-            trigger.JobId = jobId;
-            _localTriggers.Add(trigger);
+            AddTriggerInternal(jobId, trigger);
         }
 
         /// <summary>
@@ -500,11 +378,11 @@ namespace Jobbr.Server.Storage
         /// <param name="jobRun">Job run to add.</param>
         public void AddJobRun(JobRun jobRun)
         {
-            var maxJobRunId = _localJobRuns.Count + 1;
-
-            jobRun.Id = maxJobRunId;
-
-            _localJobRuns.Add(jobRun);
+            lock (_sync)
+            {
+                jobRun.Id = ++_lastJobRunId;
+                _localJobRuns.Add(jobRun);
+            }
         }
 
         /// <summary>
@@ -514,8 +392,10 @@ namespace Jobbr.Server.Storage
         /// <param name="triggerId">Trigger ID.</param>
         public void DisableTrigger(long jobId, long triggerId)
         {
-            var trigger = _localTriggers.Single(t => t.Id == triggerId);
-            trigger.IsActive = false;
+            lock (_sync)
+            {
+                _localTriggers.Single(t => t.Id == triggerId && t.JobId == jobId).IsActive = false;
+            }
         }
 
         /// <summary>
@@ -525,8 +405,10 @@ namespace Jobbr.Server.Storage
         /// <param name="triggerId">Trigger ID.</param>
         public void EnableTrigger(long jobId, long triggerId)
         {
-            var trigger = _localTriggers.Single(t => t.Id == triggerId);
-            trigger.IsActive = true;
+            lock (_sync)
+            {
+                _localTriggers.Single(t => t.Id == triggerId && t.JobId == jobId).IsActive = true;
+            }
         }
 
         /// <summary>
@@ -556,8 +438,10 @@ namespace Jobbr.Server.Storage
         /// <param name="jobRun">New job run data.</param>
         public void Update(JobRun jobRun)
         {
-            _localJobRuns.Remove(_localJobRuns.FirstOrDefault(jr => jr.Id == jobRun.Id));
-            _localJobRuns.Add(jobRun);
+            lock (_sync)
+            {
+                Upsert(_localJobRuns, jobRun, jobRun.Id, jr => jr.Id, ref _lastJobRunId);
+            }
         }
 
         /// <summary>
@@ -567,8 +451,10 @@ namespace Jobbr.Server.Storage
         /// <param name="progress">Job run progress.</param>
         public void UpdateProgress(long jobRunId, double? progress)
         {
-            var jobRun = _localJobRuns.First(p => p.Id == jobRunId);
-            jobRun.Progress = progress;
+            lock (_sync)
+            {
+                _localJobRuns.First(p => p.Id == jobRunId).Progress = progress;
+            }
         }
 
         /// <summary>
@@ -587,8 +473,11 @@ namespace Jobbr.Server.Storage
         /// <param name="job">New job information.</param>
         public void Update(Job job)
         {
-            _localJobs.Remove(_localJobs.FirstOrDefault(j => j.Id == job.Id));
-            _localJobs.Add(job);
+            lock (_sync)
+            {
+                job.UpdatedDateTimeUtc = DateTime.UtcNow;
+                Upsert(_localJobs, job, job.Id, j => j.Id, ref _lastJobId);
+            }
         }
 
         /// <summary>
@@ -598,8 +487,7 @@ namespace Jobbr.Server.Storage
         /// <param name="trigger">Trigger to update.</param>
         public void Update(long jobId, InstantTrigger trigger)
         {
-            _localTriggers.Remove(_localTriggers.FirstOrDefault(j => j.Id == trigger.Id));
-            _localTriggers.Add(trigger);
+            UpdateTriggerInternal(trigger);
         }
 
         /// <summary>
@@ -609,8 +497,7 @@ namespace Jobbr.Server.Storage
         /// <param name="trigger">Trigger to update.</param>
         public void Update(long jobId, ScheduledTrigger trigger)
         {
-            _localTriggers.Remove(_localTriggers.FirstOrDefault(j => j.Id == trigger.Id));
-            _localTriggers.Add(trigger);
+            UpdateTriggerInternal(trigger);
         }
 
         /// <summary>
@@ -620,8 +507,7 @@ namespace Jobbr.Server.Storage
         /// <param name="trigger">Trigger to update.</param>
         public void Update(long jobId, RecurringTrigger trigger)
         {
-            _localTriggers.Remove(_localTriggers.FirstOrDefault(j => j.Id == trigger.Id));
-            _localTriggers.Add(trigger);
+            UpdateTriggerInternal(trigger);
         }
 
         /// <summary>
@@ -639,43 +525,114 @@ namespace Jobbr.Server.Storage
         /// <returns>Jobs count.</returns>
         public long GetJobsCount()
         {
-            return _localJobs.Count;
+            lock (_sync)
+            {
+                return _localJobs.Count(j => j.Deleted == false);
+            }
         }
 
-        [SuppressMessage("ReSharper", "PossibleMultipleEnumeration", Justification = "Paging shouldn't materialize for the count")]
-        private IEnumerable<JobTriggerBase> ApplyFiltersAndPaging(int page, int pageSize, string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<JobTriggerBase> enumerable, out int totalItems)
+        // Replaces the entry at its position, so concurrent readers never see it missing. Unknown IDs get
+        // added, and the ID counter moves past them, so a later Add doesn't hand out the same ID again.
+        private static void Upsert<T>(List<T> items, T item, long id, Func<T, long> getId, ref long lastId)
+        {
+            var index = items.FindIndex(i => getId(i) == id);
+
+            if (index >= 0)
+            {
+                items[index] = item;
+            }
+            else
+            {
+                items.Add(item);
+                lastId = Math.Max(lastId, id);
+            }
+        }
+
+        private static PagedResult<T> ToPagedResult<T>(IEnumerable<T> sorted, int page, int pageSize)
+        {
+            var all = sorted.ToList();
+
+            return new PagedResult<T>
+            {
+                Page = page,
+                PageSize = pageSize,
+                Items = all.Skip((page - 1) * pageSize).Take(pageSize).ToList().Clone(),
+                TotalItems = all.Count,
+            };
+        }
+
+        private static bool ContainsText(string value, string query)
+        {
+            return value != null && value.Contains(query, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void AddTriggerInternal(long jobId, JobTriggerBase trigger)
+        {
+            lock (_sync)
+            {
+                trigger.Id = ++_lastTriggerId;
+                trigger.JobId = jobId;
+
+                // InstantTrigger delays and the dashboard's trigger list rely on the creation time.
+                if (trigger.CreatedDateTimeUtc == default)
+                {
+                    trigger.CreatedDateTimeUtc = DateTime.UtcNow;
+                }
+
+                _localTriggers.Add(trigger);
+            }
+        }
+
+        private void UpdateTriggerInternal(JobTriggerBase trigger)
+        {
+            lock (_sync)
+            {
+                Upsert(_localTriggers, trigger, trigger.Id, t => t.Id, ref _lastTriggerId);
+            }
+        }
+
+        private PagedResult<JobRun> QueryJobRuns(Func<JobRun, bool> predicate, int page, int pageSize, string jobTypeFilter, string jobUniqueNameFilter, string query, bool showDeleted, string[] sort, Func<JobRun, object> defaultOrderDescending)
+        {
+            lock (_sync)
+            {
+                var enumerable = ApplyFilters(jobTypeFilter, jobUniqueNameFilter, query, _localJobRuns.Where(predicate).Where(jr => showDeleted || jr.Deleted == false));
+
+                enumerable = sort == null || sort.Length == 0
+                    ? enumerable.OrderByDescending(defaultOrderDescending)
+                    : ApplySorting(sort, enumerable, _jobRunOrderByMapping);
+
+                return ToPagedResult(enumerable, page, pageSize);
+            }
+        }
+
+        private IEnumerable<JobTriggerBase> ApplyFilters(string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<JobTriggerBase> enumerable)
         {
             if (string.IsNullOrWhiteSpace(jobTypeFilter) == false)
             {
-                var jobs = _localJobs.Where(p => string.Equals(p.Type, jobTypeFilter, StringComparison.OrdinalIgnoreCase));
-                var jobIds = jobs.Select(s => s.Id).ToList();
+                var jobIds = _localJobs.Where(p => string.Equals(p.Type, jobTypeFilter, StringComparison.OrdinalIgnoreCase)).Select(s => s.Id).ToList();
 
                 enumerable = enumerable.Where(p => jobIds.Contains(p.JobId));
             }
 
             if (string.IsNullOrWhiteSpace(jobUniqueNameFilter) == false)
             {
-                var jobs = _localJobs.Where(p => string.Equals(p.UniqueName, jobTypeFilter, StringComparison.OrdinalIgnoreCase));
-                var jobIds = jobs.Select(s => s.Id).ToList();
+                var jobIds = _localJobs.Where(p => string.Equals(p.UniqueName, jobUniqueNameFilter, StringComparison.OrdinalIgnoreCase)).Select(s => s.Id).ToList();
 
                 enumerable = enumerable.Where(p => jobIds.Contains(p.JobId));
             }
 
+            // Searches the trigger's job, like MsSql.
             if (string.IsNullOrWhiteSpace(query) == false)
             {
-                enumerable = enumerable.Where(p => p.Parameters.Contains(query) || p.UserDisplayName.Contains(query) || p.UserId.Contains(query));
+                var jobIds = _localJobs.Where(p => ContainsText(p.UniqueName, query) || ContainsText(p.Type, query) || ContainsText(p.Title, query)).Select(s => s.Id).ToList();
+
+                enumerable = enumerable.Where(p => jobIds.Contains(p.JobId));
             }
-
-            totalItems = enumerable.Count();
-
-            enumerable = enumerable.Skip((page - 1) * pageSize);
-            enumerable = enumerable.Take(pageSize);
 
             return enumerable;
         }
 
-        [SuppressMessage("ReSharper", "PossibleMultipleEnumeration", Justification = "Paging shouldn't materialize for the count")]
-        private IEnumerable<Job> ApplyFiltersAndPaging(int page, int pageSize, string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<Job> enumerable, out int totalItems)
+        private static IEnumerable<Job> ApplyFilters(string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<Job> enumerable)
         {
             if (string.IsNullOrWhiteSpace(jobTypeFilter) == false)
             {
@@ -689,92 +646,68 @@ namespace Jobbr.Server.Storage
 
             if (string.IsNullOrWhiteSpace(query) == false)
             {
-                enumerable = enumerable.Where(p => p.Parameters.Contains(query) || p.Title.Contains(query) || p.Type.Contains(query) || p.UniqueName.Contains(query));
+                enumerable = enumerable.Where(p => ContainsText(p.Parameters, query) || ContainsText(p.Title, query) || ContainsText(p.Type, query) || ContainsText(p.UniqueName, query));
             }
-
-            totalItems = enumerable.Count();
-
-            enumerable = enumerable.Skip((page - 1) * pageSize);
-            enumerable = enumerable.Take(pageSize);
 
             return enumerable;
         }
 
-        [SuppressMessage("ReSharper", "PossibleMultipleEnumeration", Justification = "Paging shouldn't materialize for the count")]
-        private IEnumerable<JobRun> ApplyFiltersAndPaging(int page, int pageSize, string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<JobRun> enumerable, out int totalItems)
+        private static IEnumerable<JobRun> ApplyFilters(string jobTypeFilter, string jobUniqueNameFilter, string query, IEnumerable<JobRun> enumerable)
         {
             if (string.IsNullOrWhiteSpace(jobTypeFilter) == false)
             {
-                enumerable = enumerable.Where(p => string.Equals(p.Job.Type, jobTypeFilter, StringComparison.OrdinalIgnoreCase));
+                enumerable = enumerable.Where(p => string.Equals(p.Job?.Type, jobTypeFilter, StringComparison.OrdinalIgnoreCase));
             }
 
             if (string.IsNullOrWhiteSpace(jobUniqueNameFilter) == false)
             {
-                enumerable = enumerable.Where(p => string.Equals(p.Job.UniqueName, jobUniqueNameFilter, StringComparison.OrdinalIgnoreCase));
+                enumerable = enumerable.Where(p => string.Equals(p.Job?.UniqueName, jobUniqueNameFilter, StringComparison.OrdinalIgnoreCase));
             }
 
             if (string.IsNullOrWhiteSpace(query) == false)
             {
-                enumerable = enumerable.Where(p => p.InstanceParameters.Contains(query) || p.JobParameters.Contains(query) || p.Job.Title.Contains(query) || p.Job.Type.Contains(query) || p.Job.UniqueName.Contains(query));
+                enumerable = enumerable.Where(p => ContainsText(p.InstanceParameters, query) || ContainsText(p.JobParameters, query) || ContainsText(p.Job?.Title, query) || ContainsText(p.Job?.Type, query) || ContainsText(p.Job?.UniqueName, query));
             }
-
-            totalItems = enumerable.Count();
-
-            enumerable = enumerable.Skip((page - 1) * pageSize);
-            enumerable = enumerable.Take(pageSize);
 
             return enumerable;
         }
 
         private static IEnumerable<T> ApplySorting<T>(string[] sort, IEnumerable<T> enumerable, IDictionary<string, Expression<Func<T, object>>> mapping)
         {
-            for (var i = 0; i < sort.Length; ++i)
+            IOrderedEnumerable<T> ordered = null;
+
+            foreach (var sortProperty in sort)
             {
-                var sortProperty = sort[i];
+                var propertyName = sortProperty;
                 bool ascending = true;
 
-                if (sortProperty.StartsWith("-"))
+                if (propertyName.StartsWith("-"))
                 {
-                    sortProperty = sortProperty.TrimStart('-');
+                    propertyName = propertyName.TrimStart('-');
                     @ascending = false;
                 }
 
                 Expression<Func<T, object>> expression;
 
-                if (mapping.TryGetValue(sortProperty, out expression) == false)
+                // Unknown properties are skipped, so the first known one has to start the ordering.
+                if (mapping.TryGetValue(propertyName, out expression) == false)
                 {
                     continue;
                 }
 
                 var compiled = expression.Compile();
 
-                if (i == 0)
+                if (ordered == null)
                 {
-                    if (@ascending)
-                    {
-                        enumerable = enumerable.OrderBy(compiled);
-                    }
-                    else
-                    {
-                        enumerable = enumerable.OrderByDescending(compiled);
-                    }
+                    ordered = @ascending ? enumerable.OrderBy(compiled) : enumerable.OrderByDescending(compiled);
                 }
                 else
                 {
-                    var orderedEnumerable = (IOrderedEnumerable<T>)enumerable;
-
-                    if (@ascending)
-                    {
-                        enumerable = orderedEnumerable.ThenBy(compiled);
-                    }
-                    else
-                    {
-                        enumerable = orderedEnumerable.ThenByDescending(compiled);
-                    }
+                    ordered = @ascending ? ordered.ThenBy(compiled) : ordered.ThenByDescending(compiled);
                 }
             }
 
-            return enumerable;
+            return ordered ?? enumerable;
         }
     }
 }

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Data;
 using System.Linq;
+using System.Threading.Tasks;
 using Jobbr.ComponentModel.JobStorage;
 using Jobbr.ComponentModel.JobStorage.Model;
 using Jobbr.Server.Storage;
@@ -143,12 +144,11 @@ namespace Jobbr.Server.UnitTests.Storage
         {
             // Arrange
             var jobId = 1;
-            var searchJobId = 2;
             var trigger = new RecurringTrigger();
             _provider.AddTrigger(jobId, trigger);
 
             // Act
-            var result = _provider.GetTriggerById(searchJobId, trigger.Id);
+            var result = _provider.GetTriggerById(jobId, trigger.Id);
 
             // Assert
             result.ShouldNotBeNull().ShouldNotBe(trigger);
@@ -355,7 +355,7 @@ namespace Jobbr.Server.UnitTests.Storage
             // Assert
             result.Items.Count.ShouldBe(50);
             result.TotalItems.ShouldBe(jobs.Count);
-            result.Items.ShouldBeSubsetOf(jobs);
+            result.Items.Select(job => job.Id).ShouldBeSubsetOf(jobs.Select(job => job.Id));
         }
 
         [TestMethod]
@@ -408,6 +408,309 @@ namespace Jobbr.Server.UnitTests.Storage
             // Assert
             result.TotalItems.ShouldBe(statesCount);
             result.Items.ShouldAllBe(item => states.Contains(item.State));
+        }
+
+        [TestMethod]
+        public void AddJob_ConcurrentAdds_ShouldHandOutUniqueIds()
+        {
+            // Arrange
+            var jobs = Enumerable.Range(0, 1000).Select(_ => new Job()).ToList();
+            var jobRuns = Enumerable.Range(0, 1000).Select(_ => new JobRun { Trigger = new InstantTrigger() }).ToList();
+
+            // Act
+            Parallel.For(0, jobs.Count, i =>
+            {
+                _provider.AddJob(jobs[i]);
+                _provider.AddJobRun(jobRuns[i]);
+                _provider.GetJobs(pageSize: 10);
+                _provider.GetJobRuns(pageSize: 10);
+            });
+
+            // Assert
+            jobs.Select(job => job.Id).ShouldBeUnique();
+            jobRuns.Select(jobRun => jobRun.Id).ShouldBeUnique();
+            _provider.GetJobsCount().ShouldBe(jobs.Count);
+            _provider.GetJobRuns().TotalItems.ShouldBe(jobRuns.Count);
+        }
+
+        [TestMethod]
+        public void AddJob_AfterUpdateWithUnknownId_ShouldNotReuseId()
+        {
+            // Arrange
+            _provider.Update(new Job { Id = 5 });
+            var job = new Job();
+
+            // Act
+            _provider.AddJob(job);
+
+            // Assert
+            job.Id.ShouldBe(6);
+        }
+
+        [TestMethod]
+        public void AddJob_ShouldSetCreatedDateTimeUtc()
+        {
+            // Arrange
+            var job = new Job();
+
+            // Act
+            _provider.AddJob(job);
+
+            // Assert
+            job.CreatedDateTimeUtc.ShouldNotBeNull().ShouldBe(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+        }
+
+        [TestMethod]
+        public void AddTrigger_ShouldSetCreatedDateTimeUtc()
+        {
+            // Arrange
+            var trigger = new InstantTrigger { DelayedMinutes = 5 };
+
+            // Act
+            _provider.AddTrigger(1, trigger);
+
+            // Assert
+            trigger.CreatedDateTimeUtc.ShouldBe(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+        }
+
+        [TestMethod]
+        public void AddTrigger_WithCreatedDateTimeUtc_ShouldKeepIt()
+        {
+            // Arrange
+            var created = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var trigger = new ScheduledTrigger { CreatedDateTimeUtc = created };
+
+            // Act
+            _provider.AddTrigger(1, trigger);
+
+            // Assert
+            trigger.CreatedDateTimeUtc.ShouldBe(created);
+        }
+
+        [TestMethod]
+        public void GetJobRunById_UnknownId_ShouldReturnNull()
+        {
+            // Act
+            var result = _provider.GetJobRunById(42);
+
+            // Assert
+            result.ShouldBeNull();
+        }
+
+        [TestMethod]
+        public void GetJobRunsByJobId_ShouldOnlyReturnRunsOfTheJob()
+        {
+            // Arrange
+            var job = new Job();
+            var otherJob = new Job();
+            _provider.AddJob(job);
+            _provider.AddJob(otherJob);
+            Enumerable.Range(0, 3).ToList().ForEach(_ => _provider.AddJobRun(new JobRun { Job = job }));
+            Enumerable.Range(0, 5).ToList().ForEach(_ => _provider.AddJobRun(new JobRun { Job = otherJob }));
+
+            // Act
+            var result = _provider.GetJobRunsByJobId((int)job.Id);
+
+            // Assert
+            result.TotalItems.ShouldBe(3);
+            result.Items.ShouldAllBe(jobRun => jobRun.Job.Id == job.Id);
+        }
+
+        [TestMethod]
+        public void GetJobRunsByJobId_DeletedRuns_ShouldOnlyBeReturnedWithShowDeleted()
+        {
+            // Arrange
+            var job = new Job();
+            _provider.AddJob(job);
+            _provider.AddJobRun(new JobRun { Job = job });
+            _provider.AddJobRun(new JobRun { Job = job, Deleted = true });
+
+            // Act
+            var withoutDeleted = _provider.GetJobRunsByJobId((int)job.Id);
+            var withDeleted = _provider.GetJobRunsByJobId((int)job.Id, showDeleted: true);
+
+            // Assert
+            withoutDeleted.TotalItems.ShouldBe(1);
+            withoutDeleted.Items.ShouldAllBe(jobRun => jobRun.Deleted == false);
+            withDeleted.TotalItems.ShouldBe(2);
+        }
+
+        [TestMethod]
+        public void GetJobRuns_SecondPage_ShouldBeSortedBeforePaging()
+        {
+            // Arrange
+            var start = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var jobRuns = Enumerable.Range(0, 30).Select(x => new JobRun { PlannedStartDateTimeUtc = start.AddMinutes(x) }).ToList();
+            jobRuns.ForEach(jobRun => _provider.AddJobRun(jobRun));
+
+            // Act
+            var firstPage = _provider.GetJobRuns(page: 1, pageSize: 10);
+            var secondPage = _provider.GetJobRuns(page: 2, pageSize: 10, sort: nameof(JobRun.PlannedStartDateTimeUtc));
+
+            // Assert
+            firstPage.Items.Select(jobRun => jobRun.PlannedStartDateTimeUtc).ShouldBe(Enumerable.Range(20, 10).Reverse().Select(x => start.AddMinutes(x)));
+            secondPage.Items.Select(jobRun => jobRun.PlannedStartDateTimeUtc).ShouldBe(Enumerable.Range(10, 10).Select(x => start.AddMinutes(x)));
+        }
+
+        [TestMethod]
+        public void GetActiveTriggers_JobUniqueNameFilter_ShouldReturnTriggersOfTheJob()
+        {
+            // Arrange
+            var job = new Job { UniqueName = "my-job", Type = "my-type" };
+            var otherJob = new Job { UniqueName = "other-job", Type = "my-type" };
+            _provider.AddJob(job);
+            _provider.AddJob(otherJob);
+            _provider.AddTrigger(job.Id, new InstantTrigger { IsActive = true });
+            _provider.AddTrigger(otherJob.Id, new InstantTrigger { IsActive = true });
+
+            // Act
+            var result = _provider.GetActiveTriggers(jobUniqueNameFilter: "my-job");
+
+            // Assert
+            result.TotalItems.ShouldBe(1);
+            result.Items.ShouldAllBe(trigger => trigger.JobId == job.Id);
+        }
+
+        [TestMethod]
+        public void GetNextJobRunByTriggerId_ShouldReturnEarliestScheduledRun()
+        {
+            // Arrange
+            var now = DateTime.UtcNow;
+            var trigger = new InstantTrigger();
+            _provider.AddTrigger(1, trigger);
+            var job = new Job { Id = 1 };
+            _provider.AddJobRun(new JobRun { Job = job, Trigger = trigger, State = JobRunStates.Scheduled, PlannedStartDateTimeUtc = now.AddHours(2) });
+            _provider.AddJobRun(new JobRun { Job = job, Trigger = trigger, State = JobRunStates.Scheduled, PlannedStartDateTimeUtc = now.AddHours(1) });
+            _provider.AddJobRun(new JobRun { Job = job, Trigger = trigger, State = JobRunStates.Completed, PlannedStartDateTimeUtc = now.AddMinutes(30) });
+
+            // Act
+            var result = _provider.GetNextJobRunByTriggerId(1, trigger.Id, now);
+
+            // Assert
+            result.ShouldNotBeNull().PlannedStartDateTimeUtc.ShouldBe(now.AddHours(1));
+        }
+
+        [TestMethod]
+        public void Update_JobRun_ShouldKeepIdsUnique()
+        {
+            // Arrange
+            var jobRuns = Enumerable.Range(0, 3).Select(_ => new JobRun()).ToList();
+            jobRuns.ForEach(jobRun => _provider.AddJobRun(jobRun));
+
+            // Act
+            _provider.Update(new JobRun { Id = jobRuns[0].Id, Progress = 50 });
+            var jobRun = new JobRun();
+            _provider.AddJobRun(jobRun);
+
+            // Assert
+            jobRun.Id.ShouldBe(4);
+            _provider.GetJobRuns().TotalItems.ShouldBe(4);
+        }
+
+        [TestMethod]
+        public void TriggerLookups_WithOtherJobId_ShouldNotFindTheTrigger()
+        {
+            // Arrange
+            var job = new Job { UniqueName = "my-job" };
+            var otherJob = new Job { UniqueName = "other-job" };
+            _provider.AddJob(job);
+            _provider.AddJob(otherJob);
+            var trigger = new ScheduledTrigger { IsActive = true, StartDateTimeUtc = DateTime.UtcNow.AddHours(1) };
+            _provider.AddTrigger(otherJob.Id, trigger);
+            _provider.AddJobRun(new JobRun { Job = new Job { Id = otherJob.Id }, Trigger = new ScheduledTrigger { Id = trigger.Id }, State = JobRunStates.Scheduled, PlannedStartDateTimeUtc = DateTime.UtcNow.AddHours(1) });
+
+            // Act & Assert
+            _provider.GetTriggerById(job.Id, trigger.Id).ShouldBeNull();
+            _provider.GetNextJobRunByTriggerId(job.Id, trigger.Id, DateTime.UtcNow).ShouldBeNull();
+            _provider.GetJobRunsByTriggerId(job.Id, trigger.Id).TotalItems.ShouldBe(0);
+            Should.Throw<InvalidOperationException>(() => _provider.DisableTrigger(job.Id, trigger.Id));
+            _provider.GetTriggerById(otherJob.Id, trigger.Id).IsActive.ShouldBeTrue();
+            _provider.GetNextJobRunByTriggerId(otherJob.Id, trigger.Id, DateTime.UtcNow).ShouldNotBeNull();
+        }
+
+        [TestMethod]
+        public void GetJobsAndTriggers_Deleted_ShouldOnlyBeReturnedWithShowDeleted()
+        {
+            // Arrange
+            var job = new Job { UniqueName = "my-job" };
+            var deletedJob = new Job { UniqueName = "deleted-job", Deleted = true };
+            _provider.AddJob(job);
+            _provider.AddJob(deletedJob);
+            _provider.AddTrigger(job.Id, new InstantTrigger());
+            _provider.AddTrigger(job.Id, new InstantTrigger { Deleted = true });
+
+            // Act & Assert
+            _provider.GetJobs().TotalItems.ShouldBe(1);
+            _provider.GetJobs(showDeleted: true).TotalItems.ShouldBe(2);
+            _provider.GetTriggersByJobId(job.Id).TotalItems.ShouldBe(1);
+            _provider.GetTriggersByJobId(job.Id, showDeleted: true).TotalItems.ShouldBe(2);
+        }
+
+        [TestMethod]
+        public void GetJobRuns_SortByStateAndProgress_ShouldSort()
+        {
+            // Arrange
+            _provider.AddJobRun(new JobRun { State = JobRunStates.Processing, Progress = 20 });
+            _provider.AddJobRun(new JobRun { State = JobRunStates.Completed, Progress = 100 });
+            _provider.AddJobRun(new JobRun { State = JobRunStates.Processing, Progress = 80 });
+
+            // Act
+            var byState = _provider.GetJobRuns(sort: new[] { "State", "-Progress" });
+            var byUnknownThenProgress = _provider.GetJobRuns(sort: new[] { "Unknown", "Progress" });
+
+            // Assert
+            byState.Items.Select(jr => jr.Progress).ShouldBe(new double?[] { 80, 20, 100 });
+            byUnknownThenProgress.Items.Select(jr => jr.Progress).ShouldBe(new double?[] { 20, 80, 100 });
+        }
+
+        [TestMethod]
+        public void GetActiveTriggers_ShouldSkipDeletedAndSearchTheJob()
+        {
+            // Arrange
+            var job = new Job { UniqueName = "my-job", Title = "Nightly import" };
+            var deletedJob = new Job { UniqueName = "deleted-job", Deleted = true };
+            _provider.AddJob(job);
+            _provider.AddJob(deletedJob);
+            var trigger = new InstantTrigger { IsActive = true };
+            _provider.AddTrigger(job.Id, trigger);
+            _provider.AddTrigger(job.Id, new InstantTrigger { IsActive = true, Deleted = true });
+            _provider.AddTrigger(deletedJob.Id, new InstantTrigger { IsActive = true });
+
+            // Act
+            var all = _provider.GetActiveTriggers();
+            var searched = _provider.GetActiveTriggers(query: "import");
+
+            // Assert
+            all.Items.Select(t => t.Id).ShouldBe(new[] { trigger.Id });
+            searched.Items.Select(t => t.Id).ShouldBe(new[] { trigger.Id });
+        }
+
+        [TestMethod]
+        public void GetJobsCount_DeletedJob_ShouldNotBeCounted()
+        {
+            // Arrange
+            _provider.AddJob(new Job { UniqueName = "my-job" });
+            _provider.AddJob(new Job { UniqueName = "deleted-job", Deleted = true });
+
+            // Act
+            var count = _provider.GetJobsCount();
+
+            // Assert
+            count.ShouldBe(1);
+        }
+
+        [TestMethod]
+        public void Update_Job_ShouldSetUpdatedDateTimeUtc()
+        {
+            // Arrange
+            var job = new Job { UniqueName = "my-job" };
+            _provider.AddJob(job);
+
+            // Act
+            _provider.Update(new Job { Id = job.Id, UniqueName = "my-job", Title = "New title" });
+
+            // Assert
+            _provider.GetJobById(job.Id).UpdatedDateTimeUtc.ShouldNotBeNull().ShouldBeInRange(DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow);
         }
     }
 }
