@@ -2,7 +2,7 @@
 export interface JobDto {
   id: number;
   uniqueName: string;
-  title: string;
+  title?: string;
   parameters?: string | object;
   type: string;
   createdDateTimeUtc: string;
