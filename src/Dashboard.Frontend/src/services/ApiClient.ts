@@ -8,7 +8,8 @@ import {
   DiskInfoDto,
   MemoryInfoDto,
   PagedResult,
-  DashboardConfig
+  DashboardConfigDto,
+  CronValidationDto
 } from '../types';
 
 class ApiClient {
@@ -37,7 +38,7 @@ class ApiClient {
 
   private async initializeApiClient(): Promise<void> {
     try {
-      const response = await this.dashboardClient.get<DashboardConfig>('/config');
+      const response = await this.dashboardClient.get<DashboardConfigDto>('/config');
       this.apiUrl = response.data.api;
       this.softDeleteJobRunOnRetry = response.data.softDeleteJobRunOnRetry;
 
@@ -221,7 +222,7 @@ class ApiClient {
   async validateCron(cron: string): Promise<boolean> {
     await this.ensureInitialized();
     try {
-      const response = await this.dashboardClient.get<{ parseSuccess: boolean }>(
+      const response = await this.dashboardClient.get<CronValidationDto>(
         `/cron/?cron=${encodeURIComponent(cron)}`
       );
       return response.data.parseSuccess;
