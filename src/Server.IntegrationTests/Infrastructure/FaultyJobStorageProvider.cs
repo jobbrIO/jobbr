@@ -126,7 +126,7 @@ namespace Jobbr.Server.IntegrationTests.Infrastructure
             return _inMemoryVersion.GetJobRunsByStates(states, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort);
         }
 
-        public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
+        public PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
             CheckFailAll();
             return _inMemoryVersion.GetJobRunsByJobId(jobId, page, pageSize, showDeleted, sort);
