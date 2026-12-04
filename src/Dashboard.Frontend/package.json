@@ -12,7 +12,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:zip": "npm run build && node create-zip.cjs",
+    "build:zip": "npm run build && node create-zip.js",
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "type-check": "tsc --noEmit"
@@ -38,12 +38,15 @@
     "@types/react-dom": "^19.2.0",
     "@types/react-router-bootstrap": "^0.26.8",
     "@vitejs/plugin-react": "^5.0.4",
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "eslint": "^10.0.0",
     "eslint-plugin-react-hooks": "^7.0.0",
     "eslint-plugin-react-refresh": "^0.5.0",
     "sass": "^1.93.2",
     "typescript": "^5.9.3",
     "vite": "^7.1.8"
+  },
+  "overrides": {
+    "readdir-glob": "^4.0.0"
   }
 }
