@@ -49,6 +49,7 @@ namespace Jobbr.Server.ComponentServices.Management
         public partial JobModel ForgeJobModel(ComponentModel.Management.Model.Job source);
 
         // Internal → Management model mappings
+        [ForgeProperty(nameof(JobArtefactModel.FileName), nameof(JobArtefact.Filename))]
         [ForgeProperty(nameof(JobArtefactModel.MimeType), nameof(JobArtefact.Type))]
         public partial JobArtefact ForgeJobArtefact(JobArtefactModel source);
 
