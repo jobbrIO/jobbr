@@ -44,6 +44,9 @@ jobs:
       - name: Install NPM Dependencies
         working-directory: src/Dashboard.Frontend
         run: npm install
+      - name: Lint Dashboard Frontend
+        working-directory: src/Dashboard.Frontend
+        run: npm run lint
 
       - name: Setup .NET ${{ matrix.dotnet.version }} SDK
         id: setup-dotnet

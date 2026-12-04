@@ -1,47 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Card, Spinner, Alert, Button, Badge, Row, Col } from 'react-bootstrap';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useApi } from '../context/ApiContext';
-import { JobTriggerDto } from '../types';
-import { safeFormatDate } from '../utils/formatters';
+import { useTrigger } from '../hooks';
 
 const TriggerDetail: React.FC = () => {
-  const { apiClient } = useApi();
   const navigate = useNavigate();
   const { jobId, triggerId } = useParams<{ jobId: string; triggerId: string }>();
   
-  const [trigger, setTrigger] = useState<JobTriggerDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: trigger, isLoading: loading, error: queryError, refetch } = useTrigger(jobId, triggerId);
+  const error = queryError ? `Failed to load trigger details: ${queryError.message}` : null;
 
-  useEffect(() => {
-    if (jobId && triggerId) {
-      loadTriggerDetails();
-    }
-  }, [jobId, triggerId]);
-
-  const loadTriggerDetails = async () => {
-    if (!jobId || !triggerId) return;
-    
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const result = await apiClient.getTrigger(parseInt(jobId), parseInt(triggerId));
-      setTrigger(result);
-    } catch (err) {
-      setError(`Failed to load trigger details: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const formatDate = (dateString?: string): string => {
-    return safeFormatDate(dateString);
+  const loadTriggerDetails = () => {
+    refetch();
   };
 
   // Safely render parameter values that might be objects
-  const renderParameter = (param: any): string => {
+  const renderParameter = (param: unknown): string => {
     if (param === null || param === undefined) {
       return '';
     }

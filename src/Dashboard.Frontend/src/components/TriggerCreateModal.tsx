@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal, Row, Col, Spinner, Alert, Button, Form, ButtonGroup } from 'react-bootstrap';
 import { useJob, useCreateTrigger } from '../hooks';
 import { TriggerType } from '../utils/typeGuards';
+import { NewJobTriggerDto } from '../types';
 
 interface TriggerCreateModalProps {
   show: boolean;
@@ -17,7 +18,7 @@ const TriggerCreateModal = ({
   onTriggerCreated 
 }: TriggerCreateModalProps) => {
   // Use TanStack Query hooks
-  const { data: job, isLoading: jobLoading, error: jobError } = useJob(jobId);
+  const { data: job, isLoading: jobLoading } = useJob(jobId);
   const createTriggerMutation = useCreateTrigger();
   
   const [saving, setSaving] = useState(false);
@@ -37,12 +38,6 @@ const TriggerCreateModal = ({
 
   const loading = jobLoading;
 
-  useEffect(() => {
-    if (show) {
-      resetForm();
-    }
-  }, [show]);
-
   const resetForm = () => {
     setTriggerType('Instant');
     setIsActive(true);
@@ -60,6 +55,15 @@ const TriggerCreateModal = ({
     now.setMinutes(now.getMinutes() + 5);
     setStartDateTimeUtc(now.toISOString().slice(0, 16));
   };
+
+  // Reset the form whenever the modal gets opened
+  const [wasShown, setWasShown] = useState(false);
+  if (show !== wasShown) {
+    setWasShown(show);
+    if (show) {
+      resetForm();
+    }
+  }
 
   const handleClose = () => {
     resetForm();
@@ -93,7 +97,7 @@ const TriggerCreateModal = ({
         }
       }
 
-      let newTrigger: any; // Will be a specific trigger type
+      let newTrigger: NewJobTriggerDto;
 
       const baseProps = {
         isActive,

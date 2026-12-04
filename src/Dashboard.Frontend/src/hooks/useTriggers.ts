@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useApi } from '../context/ApiContext';
-import { JobTriggerDto } from '../types';
+import { useApi } from '../context/useApi';
+import { JobTriggerDto, NewJobTriggerDto } from '../types';
 
 // Query Keys
 export const triggerKeys = {
@@ -51,7 +51,7 @@ export function useCreateTrigger() {
 
   return useMutation({
     mutationFn: ({ trigger, jobId }: { 
-      trigger: Omit<JobTriggerDto, 'id' | 'deleted'>; 
+      trigger: NewJobTriggerDto; 
       jobId: number;
     }) => apiClient.createTrigger(trigger, jobId),
     onSuccess: (_, { jobId }) => {

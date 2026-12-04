@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal, Row, Col, Spinner, Alert, Button, Form, ButtonGroup } from 'react-bootstrap';
 import { useTrigger, useUpdateTrigger } from '../hooks';
 import { renderParameter } from '../utils/formatters';
+import { JobTriggerDto } from '../types';
 import { TriggerType, isValidTriggerType, isInstantTrigger, isScheduledTrigger, isRecurringTrigger } from '../utils/typeGuards';
 
 interface TriggerEditModalProps {
@@ -20,7 +21,7 @@ const TriggerEditModal = ({
   onTriggerUpdated 
 }: TriggerEditModalProps) => {
   // Use TanStack Query hooks
-  const { data: trigger, isLoading: triggerLoading, error: triggerError } = useTrigger(jobId, triggerId);
+  const { data: trigger, isLoading: triggerLoading } = useTrigger(jobId, triggerId);
   const updateTriggerMutation = useUpdateTrigger();
   
   const [saving, setSaving] = useState(false);
@@ -40,9 +41,11 @@ const TriggerEditModal = ({
   const [delayedMinutes, setDelayedMinutes] = useState<number>(0);
   const [parameters, setParameters] = useState<string>('{}');
 
-  // Populate form when trigger data loads
-  useEffect(() => {
-    if (trigger) {
+  // Populate the form when the modal gets opened or the trigger data (re)loads
+  const [populatedFrom, setPopulatedFrom] = useState<{ show: boolean; trigger: typeof trigger }>({ show: false, trigger: undefined });
+  if (populatedFrom.show !== show || populatedFrom.trigger !== trigger) {
+    setPopulatedFrom({ show, trigger });
+    if (show && trigger) {
       // Populate form fields
       if (isValidTriggerType(trigger.triggerType)) {
         setTriggerType(trigger.triggerType);
@@ -64,7 +67,7 @@ const TriggerEditModal = ({
         setDelayedMinutes(trigger.delayedMinutes || 0);
       }
     }
-  }, [trigger]);
+  }
 
   const resetForm = () => {
     setTriggerType('Instant');
@@ -114,10 +117,11 @@ const TriggerEditModal = ({
         }
       }
 
-      let updatedTrigger: any; // Will be a specific trigger type
+      let updatedTrigger: JobTriggerDto;
 
       const baseProps = {
         id: trigger.id,
+        deleted: trigger.deleted,
         isActive,
         comment: comment.trim(),
         userId: userId.trim() || undefined,

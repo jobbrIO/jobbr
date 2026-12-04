@@ -2,7 +2,7 @@ import React from 'react';
 
 interface ParameterDisplayProps {
   label: string;
-  value: any;
+  value: unknown;
   className?: string;
 }
 
@@ -15,7 +15,7 @@ const ParameterDisplay: React.FC<ParameterDisplayProps> = ({
   value, 
   className = "bg-light p-2 rounded small" 
 }) => {
-  const renderValue = (param: any): string => {
+  const renderValue = (param: unknown): string => {
     if (param === null || param === undefined) {
       return '';
     }

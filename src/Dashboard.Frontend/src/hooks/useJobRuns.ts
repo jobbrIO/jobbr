@@ -1,18 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useApi } from '../context/ApiContext';
+import { useApi } from '../context/useApi';
 import { JobRunDto } from '../types';
 
 // Query Keys
 export const jobRunKeys = {
   all: ['jobRuns'] as const,
   lists: () => [...jobRunKeys.all, 'list'] as const,
-  list: (filters: Record<string, any>) => [...jobRunKeys.lists(), { filters }] as const,
+  list: (filters: Record<string, unknown>) => [...jobRunKeys.lists(), { filters }] as const,
   details: () => [...jobRunKeys.all, 'detail'] as const,
   detail: (id: number) => [...jobRunKeys.details(), id] as const,
   running: () => [...jobRunKeys.all, 'running'] as const,
   failed: () => [...jobRunKeys.all, 'failed'] as const,
   byJob: (jobId: number) => [...jobRunKeys.all, 'byJob', jobId] as const,
-  byJobWithFilters: (jobId: number, filters: Record<string, any>) => 
+  byJobWithFilters: (jobId: number, filters: Record<string, unknown>) => 
     [...jobRunKeys.byJob(jobId), { filters }] as const,
 };
 
@@ -24,7 +24,7 @@ export function useJobRuns(filters: {
   states?: string[];
   showDeleted?: boolean;
   pageSize?: number;
-} = {}) {
+} = {}, options: { enabled?: boolean } = {}) {
   const { apiClient } = useApi();
   const {
     page = 1,
@@ -38,6 +38,7 @@ export function useJobRuns(filters: {
   return useQuery({
     queryKey: jobRunKeys.list({ page, sort, query, states, showDeleted, pageSize }),
     queryFn: () => apiClient.getJobRuns(page, sort, query, states, showDeleted, pageSize),
+    enabled: options.enabled ?? true,
     staleTime: 30 * 1000, // 30 seconds
   });
 }
