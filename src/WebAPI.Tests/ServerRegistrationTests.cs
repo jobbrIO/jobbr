@@ -74,7 +74,7 @@ namespace Jobbr.WebAPI.Tests
 
             var server = builder.Create();
 
-            server.Start();
+            Assert.IsTrue(server.Start(waitForStartupTimeout: 30000), "Jobbr didn't start within 30s");
 
             using (server)
             {

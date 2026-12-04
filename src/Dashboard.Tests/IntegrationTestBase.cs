@@ -2,6 +2,7 @@
 using Jobbr.Server.Builder;
 using Jobbr.Server.WebAPI;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Jobbr.Dashboard.Tests;
 
@@ -23,7 +24,7 @@ public class IntegrationTestBase
 
         var server = builder.Create();
 
-        server.Start();
+        Assert.IsTrue(server.Start(waitForStartupTimeout: 30000), "Jobbr didn't start within 30s");
 
         return server;
     }
