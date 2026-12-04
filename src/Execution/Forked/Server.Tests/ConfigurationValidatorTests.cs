@@ -89,11 +89,62 @@ namespace Jobbr.Server.ForkedExecution.Tests
         public void JobRunDirectory_IsInvalidPath_ValidationThrowsException()
         {
             // Arrange
+            var file = Path.GetTempFileName();
+
+            try
+            {
+                // Act
+                // A directory below a file can't be created on any OS
+                _workingConfiguration.JobRunDirectory = Path.Combine(file, "bla");
+
+                // Assert
+                Assert.Throws<ArgumentException>(() => _workingConfigurationValidator.Validate(_workingConfiguration));
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [TestMethod]
+        public void JobRunDirectory_DoesNotExist_DirectoryIsCreated()
+        {
+            // Arrange
+            var parentDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var jobRunDirectory = Path.Combine(parentDirectory, "runs");
+            _workingConfiguration.JobRunDirectory = jobRunDirectory;
+
+            try
+            {
+                // Act
+                var validationResult = _workingConfigurationValidator.Validate(_workingConfiguration);
+
+                // Assert
+                Assert.IsTrue(validationResult);
+                Assert.IsTrue(Directory.Exists(jobRunDirectory));
+            }
+            finally
+            {
+                if (Directory.Exists(parentDirectory))
+                {
+                    Directory.Delete(parentDirectory, true);
+                }
+            }
+        }
+
+        [TestMethod]
+        public void JobRunDirectory_DoesNotExistAndRunnerExecutableIsMissing_DirectoryIsNotCreated()
+        {
+            // Arrange
+            var jobRunDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            _workingConfiguration.JobRunDirectory = jobRunDirectory;
+            _workingConfiguration.JobRunnerExecutable = null;
+
             // Act
-            _workingConfiguration.JobRunDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "bla");
+            Assert.Throws<ArgumentException>(() => _workingConfigurationValidator.Validate(_workingConfiguration));
 
             // Assert
-            Assert.Throws<ArgumentException>(() => _workingConfigurationValidator.Validate(_workingConfiguration));
+            Assert.IsFalse(Directory.Exists(jobRunDirectory));
         }
 
         private static ForkedExecutionConfiguration GetWorkingConfiguration()
