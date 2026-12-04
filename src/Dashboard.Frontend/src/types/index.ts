@@ -92,7 +92,6 @@ export interface DiskInfoDto {
 export interface MemoryInfoDto {
   totalPhysicalMemory: number;
   freeMemory: number;
-  usagePercentage?: number;
 }
 
 export interface PagedResult<T> {
@@ -102,7 +101,11 @@ export interface PagedResult<T> {
   totalItems: number;
 }
 
-export interface DashboardConfig {
+export interface DashboardConfigDto {
   api: string;
   softDeleteJobRunOnRetry: boolean;
+}
+
+export interface CronValidationDto {
+  parseSuccess: boolean;
 }

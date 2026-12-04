@@ -48,7 +48,7 @@ namespace Jobbr.Dashboard.Controller
             var totalPhysicalMemory = TotalPhysicalMemory / 1024D / 1024;
             var freeMemory = (double)Memory.NextValue();
 
-            return Ok(new
+            return Ok(new MemoryInfoDto
             {
                 TotalPhysicalMemory = totalPhysicalMemory,
                 FreeMemory = freeMemory

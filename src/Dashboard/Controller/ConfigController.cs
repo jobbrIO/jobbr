@@ -1,4 +1,5 @@
-﻿using Jobbr.Server.WebAPI;
+﻿using Jobbr.Dashboard.Model;
+using Jobbr.Server.WebAPI;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Jobbr.Dashboard.Controller
@@ -30,10 +31,10 @@ namespace Jobbr.Dashboard.Controller
         [HttpGet("config")]
         public IActionResult Get()
         {
-            return Ok(new
+            return Ok(new DashboardConfigDto
             {
                 Api = _webApiConfiguration.BackendAddress,
-                _dashboardConfiguration.SoftDeleteJobRunOnRetry
+                SoftDeleteJobRunOnRetry = _dashboardConfiguration.SoftDeleteJobRunOnRetry
             });
         }
     }
