@@ -1,9 +1,11 @@
-const fs = require('fs');
-const path = require('path');
-const archiver = require('archiver');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ZipArchive } from 'archiver';
 
-const distPath = path.join(__dirname, 'dist');
-const outputPath = path.join(__dirname, '..', 'Dashboard', 'dashboard-app.zip');
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const distPath = path.join(scriptDir, 'dist');
+const outputPath = path.join(scriptDir, '..', 'Dashboard', 'dashboard-app.zip');
 
 console.log('Creating dashboard-app.zip from dist folder...');
 
@@ -13,8 +15,13 @@ if (!fs.existsSync(targetDir)) {
   process.exit(1);
 }
 
+if (!fs.existsSync(distPath)) {
+  console.error('dist/ directory does not exist. Ensure the Vite build was successful.');
+  process.exit(1);
+}
+
 const output = fs.createWriteStream(outputPath);
-const archive = archiver('zip', {
+const archive = new ZipArchive({
   zlib: { level: 9 }
 });
 
@@ -32,11 +39,6 @@ archive.on('error', function(err) {
 archive.pipe(output);
 
 // Add the dist directory contents
-if (fs.existsSync(distPath)) {
-  archive.directory(distPath, false);
-} else {
-  console.error('dist/ directory does not exist. Ensure the Vite build was successful.');
-  process.exit(1);
-}
+archive.directory(distPath, false);
 
 archive.finalize();
