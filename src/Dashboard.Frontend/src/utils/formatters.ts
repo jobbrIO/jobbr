@@ -40,6 +40,36 @@ export const formatFileSize = (
 };
 
 /**
+ * Parses a date of the API, which are all UTC. Some storage providers return them without a time zone,
+ * which the Date constructor would read as local time.
+ * @param dateString - Date string as returned by the API
+ * @returns The parsed date, invalid if the string can't be parsed
+ */
+export const parseUtcDate = (dateString: string): Date => {
+  const hasTimeZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(dateString);
+  return new Date(hasTimeZone ? dateString : `${dateString}Z`);
+};
+
+/**
+ * Converts a date of the API to the value of a datetime-local input, which shows it as UTC
+ * @param dateString - Date string as returned by the API
+ * @returns Value in YYYY-MM-DDTHH:mm format, empty if the date is missing or invalid
+ */
+export const toUtcInputValue = (dateString: string | undefined | null): string => {
+  if (!dateString) return '';
+
+  const date = parseUtcDate(dateString);
+  return isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 16);
+};
+
+/**
+ * Converts the value of a datetime-local input, entered as UTC, to an API date
+ * @param inputValue - Value in YYYY-MM-DDTHH:mm format
+ * @returns UTC date string with a Z suffix
+ */
+export const fromUtcInputValue = (inputValue: string): string => `${inputValue}:00Z`;
+
+/**
  * Safely formats dates
  * @param dateString - Date string to format
  * @param fallback - Fallback string if date is invalid
@@ -52,7 +82,7 @@ export const safeFormatDate = (
   if (!dateString) return fallback;
   
   try {
-    const date = new Date(dateString);
+    const date = parseUtcDate(dateString);
     if (isNaN(date.getTime())) return fallback;
     
     // Format as DD.MM.YYYY HH:mm:ss
@@ -103,8 +133,8 @@ export const renderParameter = (param: unknown): string => {
 export const formatTimeSince = (fromDate?: string, toDate?: string): string => {
   if (!fromDate || !toDate) return '';
   
-  const from = new Date(fromDate);
-  const to = new Date(toDate);
+  const from = parseUtcDate(fromDate);
+  const to = parseUtcDate(toDate);
   
   if (isNaN(from.getTime()) || isNaN(to.getTime())) return '';
   

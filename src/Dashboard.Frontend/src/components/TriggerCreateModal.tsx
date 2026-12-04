@@ -3,6 +3,7 @@ import { Modal, Row, Col, Spinner, Alert, Button, Form, ButtonGroup } from 'reac
 import { useJob, useCreateTrigger } from '../hooks';
 import { TriggerType } from '../utils/typeGuards';
 import { NewJobTriggerDto } from '../types';
+import { fromUtcInputValue } from '../utils/formatters';
 
 interface TriggerCreateModalProps {
   show: boolean;
@@ -117,15 +118,15 @@ const TriggerCreateModal = ({
         newTrigger = {
           triggerType: 'Scheduled' as const,
           ...baseProps,
-          startDateTimeUtc: startDateTimeUtc + ':00',
+          startDateTimeUtc: fromUtcInputValue(startDateTimeUtc),
         };
       } else if (triggerType === 'Recurring') {
         newTrigger = {
           triggerType: 'Recurring' as const,
           ...baseProps,
           definition: definition.trim(),
-          startDateTimeUtc: startDateTimeUtc ? startDateTimeUtc + ':00' : undefined,
-          endDateTimeUtc: endDateTimeUtc ? endDateTimeUtc + ':00' : undefined,
+          startDateTimeUtc: startDateTimeUtc ? fromUtcInputValue(startDateTimeUtc) : undefined,
+          endDateTimeUtc: endDateTimeUtc ? fromUtcInputValue(endDateTimeUtc) : undefined,
         };
       } else {
         setError('Invalid trigger type');
