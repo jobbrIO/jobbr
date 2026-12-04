@@ -42,7 +42,7 @@ namespace Jobbr.Server.WebAPI.Controller
                 return NotFound();
             }
 
-            return Ok(TriggerMapper.ConvertToDto((dynamic)trigger));
+            return TriggerResult(TriggerMapper.ConvertToDto((dynamic)trigger));
         }
 
         /// <summary>
@@ -94,7 +94,7 @@ namespace Jobbr.Server.WebAPI.Controller
                 _jobManagementService.Update(trigger);
             }
 
-            return Ok(dto);
+            return TriggerResult(TriggerMapper.ConvertToDto((dynamic)_queryService.GetTriggerById(jobId, triggerId)));
         }
 
         /// <summary>
@@ -138,7 +138,9 @@ namespace Jobbr.Server.WebAPI.Controller
                 return NotFound();
             }
 
-            return Ok(_queryService.GetTriggersByJobId(job.Id, page, pageSize, showDeleted));
+            var triggers = _queryService.GetTriggersByJobId(job.Id, page, pageSize, showDeleted);
+
+            return Ok(triggers.ToPagedResult());
         }
 
         /// <summary>
@@ -196,7 +198,14 @@ namespace Jobbr.Server.WebAPI.Controller
 
             _jobManagementService.AddTrigger(job.Id, trigger);
 
-            return Created(string.Format("jobs/{0}/triggers/{1}", job.Id, trigger.Id), TriggerMapper.ConvertToDto(trigger));
+            var location = string.Format("jobs/{0}/triggers/{1}", job.Id, trigger.Id);
+
+            return new CreatedResult(location, TriggerMapper.ConvertToDto(trigger)) { DeclaredType = typeof(JobTriggerDtoBase) };
+        }
+
+        private static ObjectResult TriggerResult(JobTriggerDtoBase dto)
+        {
+            return new ObjectResult(dto) { DeclaredType = typeof(JobTriggerDtoBase) };
         }
     }
 }

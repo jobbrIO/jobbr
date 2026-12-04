@@ -68,7 +68,7 @@ namespace Jobbr.Storage.MsSql.Mapping
             }
             else if (entity.TriggerType == Entities.TriggerType.ScheduledTrigger)
             {
-                jobrun.Trigger = new RecurringTrigger
+                jobrun.Trigger = new ScheduledTrigger
                 {
                     Id = entity.TriggerId,
                     UserDisplayName = entity.TriggerUserDisplayName,
@@ -78,10 +78,7 @@ namespace Jobbr.Storage.MsSql.Mapping
                     UserId = entity.TriggerUserId,
                     IsActive = entity.TriggerIsActive,
                     Comment = entity.TriggerComment,
-                    EndDateTimeUtc = entity.TriggerEndDateTimeUtc,
-                    StartDateTimeUtc = entity.TriggerStartDateTimeUtc,
-                    Definition = entity.TriggerDefinition,
-                    NoParallelExecution = entity.TriggerNoParallelExecution,
+                    StartDateTimeUtc = entity.TriggerStartDateTimeUtc.GetValueOrDefault(),
                     Deleted = entity.Deleted,
                 };
             }

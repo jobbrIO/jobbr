@@ -50,7 +50,7 @@ namespace Jobbr.Server.WebAPI.Controller.Mapping
                 UserId = jobRun.UserId,
                 UserDisplayName = jobRun.UserDisplayName,
                 TriggerId = jobRun.TriggerId,
-                TriggerType = jobRun.TriggerType,
+                TriggerType = ToTriggerDtoType(jobRun.TriggerType),
                 State = jobRun.State.ToString(),
                 Progress = jobRun.Progress,
                 PlannedStartUtc = jobRun.PlannedStartDateTimeUtc,
@@ -109,6 +109,17 @@ namespace Jobbr.Server.WebAPI.Controller.Mapping
                 PageSize = data.PageSize,
                 Items = data.Items.Select(s => s.ToDto(null)).ToList(),
                 TotalItems = data.TotalItems
+            };
+        }
+
+        private static string ToTriggerDtoType(string triggerType)
+        {
+            return triggerType switch
+            {
+                nameof(InstantTrigger) => InstantTriggerDto.Type,
+                nameof(ScheduledTrigger) => ScheduledTriggerDto.Type,
+                nameof(RecurringTrigger) => RecurringTriggerDto.Type,
+                _ => triggerType,
             };
         }
     }
