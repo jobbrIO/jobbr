@@ -301,7 +301,7 @@ const RunDetail: React.FC = () => {
               </Row>
               <Row className="mb-2">
                 <Col sm={3}><strong>Estimated End:</strong></Col>
-                <Col sm={9}>{formatDate(jobRun.estimatedEndtUtc)}</Col>
+                <Col sm={9}>{formatDate(jobRun.estimatedEndUtc)}</Col>
               </Row>
               <Row className="mb-2">
                 <Col sm={3}><strong>Duration:</strong></Col>
