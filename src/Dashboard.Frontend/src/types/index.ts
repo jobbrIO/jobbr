@@ -73,6 +73,12 @@ export interface RecurringTriggerDto extends JobTriggerDtoBase {
 
 export type JobTriggerDto = InstantTriggerDto | ScheduledTriggerDto | RecurringTriggerDto;
 
+// A trigger that doesn't exist on the server yet
+export type NewJobTriggerDto =
+  | Omit<InstantTriggerDto, 'id' | 'deleted'>
+  | Omit<ScheduledTriggerDto, 'id' | 'deleted'>
+  | Omit<RecurringTriggerDto, 'id' | 'deleted'>;
+
 export interface DiskInfoDto {
   name: string;
   freeSpace: number;

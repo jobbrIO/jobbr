@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Card, Row, Col, Spinner, Alert, Badge, Button, Table, Dropdown, ButtonGroup } from 'react-bootstrap';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useApi } from '../context/ApiContext';
-import { JobRunDto } from '../types';
+import { useApi } from '../context/useApi';
+import { useJobRun } from '../hooks';
 import { safeFormatDate, formatFileSize, renderParameter } from '../utils/formatters';
 import CodeBlock from '../components/CodeBlock';
 
@@ -11,31 +11,11 @@ const RunDetail: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   
-  const [jobRun, setJobRun] = useState<JobRunDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: jobRun, isLoading: loading, error: queryError, refetch } = useJobRun(id);
+  const error = queryError ? `Failed to load job run details: ${queryError.message}` : null;
 
-  useEffect(() => {
-    if (id) {
-      loadRunDetails();
-    }
-  }, [id]);
-
-  const loadRunDetails = async () => {
-    if (!id) return;
-    
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const runId = parseInt(id);
-      const result = await apiClient.getJobRun(runId);
-      setJobRun(result);
-    } catch (err) {
-      setError(`Failed to load job run details: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setLoading(false);
-    }
+  const loadRunDetails = () => {
+    refetch();
   };
 
   const formatDate = (dateString?: string): string => {

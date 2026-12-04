@@ -1,5 +1,5 @@
 import React from 'react'
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { Container } from 'react-bootstrap'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Navigation from './components/Navigation'
@@ -12,7 +12,6 @@ import RunDetail from './pages/RunDetail'
 import TriggerDetail from './pages/TriggerDetail'
 import ErrorBoundary from './components/ErrorBoundary'
 import { ApiProvider } from './context/ApiContext'
-import { SystemInfoProvider } from './context/SystemInfoContext'
 
 // Create a client
 const queryClient = new QueryClient({
@@ -30,13 +29,7 @@ const queryClient = new QueryClient({
 })
 
 const AppContent: React.FC = () => {
-  const location = useLocation();
-  
-  // Only enable system info polling when on dashboard routes
-  const isDashboardRoute = location.pathname === '/' || location.pathname === '/dashboard';
-
   return (
-    <SystemInfoProvider enabled={isDashboardRoute}>
       <div className="app">
         <Navigation />
         <Container fluid as="main" role="main">
@@ -54,7 +47,6 @@ const AppContent: React.FC = () => {
           </ErrorBoundary>
         </Container>
       </div>
-    </SystemInfoProvider>
   );
 };
 

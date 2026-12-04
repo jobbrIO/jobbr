@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { SmoothieChart, TimeSeries } from 'smoothie';
-import { useApi } from '../context/ApiContext';
+import { useApi } from '../context/useApi';
 
 interface CpuGraphProps {
   height?: number;
@@ -89,19 +89,6 @@ const CpuGraph: React.FC<CpuGraphProps> = ({ height = 120, enabled = true }) => 
     };
   }, []);
 
-  const updateCpuData = async () => {
-    if (!timeSeriesRef.current) return;
-
-    try {
-      const cpuUsage = await apiClient.getCpuInfo();
-      const now = new Date().getTime();
-      
-      timeSeriesRef.current.append(now, cpuUsage);
-    } catch (error) {
-      console.error('Error fetching CPU data:', error);
-    }
-  };
-
   useEffect(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
@@ -112,6 +99,19 @@ const CpuGraph: React.FC<CpuGraphProps> = ({ height = 120, enabled = true }) => 
       return;
     }
 
+    const updateCpuData = async () => {
+      if (!timeSeriesRef.current) return;
+
+      try {
+        const cpuUsage = await apiClient.getCpuInfo();
+        const now = new Date().getTime();
+        
+        timeSeriesRef.current.append(now, cpuUsage);
+      } catch (error) {
+        console.error('Error fetching CPU data:', error);
+      }
+    };
+
     updateCpuData();
 
     intervalRef.current = setInterval(updateCpuData, 1000);
@@ -121,7 +121,7 @@ const CpuGraph: React.FC<CpuGraphProps> = ({ height = 120, enabled = true }) => 
         clearInterval(intervalRef.current);
       }
     };
-  }, [enabled]);
+  }, [apiClient, enabled]);
 
   return (
     <div style={{ height: `${height}px`, width: '100%' }}>

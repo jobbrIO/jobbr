@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useApi } from '../context/ApiContext';
+import { useApi } from '../context/useApi';
 
 // Query Keys
 export const jobKeys = {
   all: ['jobs'] as const,
   lists: () => [...jobKeys.all, 'list'] as const,
-  list: (filters: Record<string, any>) => [...jobKeys.lists(), { filters }] as const,
+  list: (filters: Record<string, unknown>) => [...jobKeys.lists(), { filters }] as const,
   details: () => [...jobKeys.all, 'detail'] as const,
   detail: (id: number) => [...jobKeys.details(), id] as const,
 };

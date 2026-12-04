@@ -15,21 +15,18 @@ const Dashboard: React.FC = () => {
   const { 
     data: runningJobRunsResult, 
     isLoading: isLoadingRunning,
-    error: runningError,
     refetch: refetchRunning
   } = useRunningJobRuns();
   
   const { 
     data: failedJobRunsResult, 
     isLoading: isLoadingFailed,
-    error: failedError,
     refetch: refetchFailed
   } = useLastFailedJobRuns();
   
   const { 
     data: diskInfo = [], 
     isLoading: isLoadingDisks,
-    error: diskError,
     refetch: refetchDisks
   } = useDiskInfo();
   
@@ -71,7 +68,6 @@ const Dashboard: React.FC = () => {
   };
 
   const isLoading = isLoadingRunning || isLoadingFailed || isLoadingDisks;
-  const hasError = runningError || failedError || diskError;
 
   if (isLoading) {
     return (

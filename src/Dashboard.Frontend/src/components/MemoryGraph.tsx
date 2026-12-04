@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { SmoothieChart, TimeSeries } from 'smoothie';
-import { useApi } from '../context/ApiContext';
+import { useApi } from '../context/useApi';
 import { MemoryInfoDto } from '../types';
 
 interface MemoryGraphProps {
@@ -14,7 +14,6 @@ const MemoryGraph: React.FC<MemoryGraphProps> = ({ height = 120, enabled = true 
   const chartRef = useRef<SmoothieChart | null>(null);
   const timeSeriesRef = useRef<TimeSeries | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const [totalMemory, setTotalMemory] = useState<number>(0);
 
   useEffect(() => {
     // Add global CSS for Smoothie tooltips if not already added
@@ -86,26 +85,6 @@ const MemoryGraph: React.FC<MemoryGraphProps> = ({ height = 120, enabled = true 
     };
   }, []);
 
-  const updateMemoryData = async () => {
-    if (!timeSeriesRef.current) return;
-
-    try {
-      const memoryInfo: MemoryInfoDto = await apiClient.getMemoryInfo();
-      
-      // Set total memory on first load
-      if (!totalMemory && memoryInfo.totalPhysicalMemory) {
-        setTotalMemory(memoryInfo.totalPhysicalMemory);
-      }
-
-      const usedMemory = memoryInfo.totalPhysicalMemory - memoryInfo.freeMemory;
-      const now = new Date().getTime();
-      
-      timeSeriesRef.current.append(now, usedMemory);
-    } catch (error) {
-      console.error('Error fetching memory data:', error);
-    }
-  };
-
   useEffect(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
@@ -116,6 +95,20 @@ const MemoryGraph: React.FC<MemoryGraphProps> = ({ height = 120, enabled = true 
       return;
     }
 
+    const updateMemoryData = async () => {
+      if (!timeSeriesRef.current) return;
+
+      try {
+        const memoryInfo: MemoryInfoDto = await apiClient.getMemoryInfo();
+        const usedMemory = memoryInfo.totalPhysicalMemory - memoryInfo.freeMemory;
+        const now = new Date().getTime();
+        
+        timeSeriesRef.current.append(now, usedMemory);
+      } catch (error) {
+        console.error('Error fetching memory data:', error);
+      }
+    };
+
     updateMemoryData();
 
     intervalRef.current = setInterval(updateMemoryData, 1000);
@@ -125,7 +118,7 @@ const MemoryGraph: React.FC<MemoryGraphProps> = ({ height = 120, enabled = true 
         clearInterval(intervalRef.current);
       }
     };
-  }, [enabled]);
+  }, [apiClient, enabled]);
 
   return (
     <div style={{ height: `${height}px`, width: '100%' }}>

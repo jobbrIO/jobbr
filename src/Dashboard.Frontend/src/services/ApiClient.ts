@@ -1,5 +1,6 @@
 import axios, { AxiosInstance } from 'axios';
 import {
+  NewJobTriggerDto,
   JobDto,
   JobRunDto,
   JobTriggerDto,
@@ -186,7 +187,7 @@ class ApiClient {
     await this.apiClient.patch(`/jobs/${jobId}/triggers/${trigger.id}`, trigger);
   }
 
-  async createTrigger(trigger: Omit<JobTriggerDto, 'id' | 'deleted'>, jobId: number): Promise<void> {
+  async createTrigger(trigger: NewJobTriggerDto, jobId: number): Promise<void> {
     await this.ensureInitialized();
     await this.apiClient.post(`/jobs/${jobId}/triggers`, trigger);
   }

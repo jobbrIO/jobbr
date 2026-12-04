@@ -25,27 +25,28 @@ const Runs: React.FC = () => {
     'Completed', 'Failed', 'Omitted'
   ];
 
-  // Use TanStack Query hooks
-  const { 
-    data: jobRuns, 
-    isLoading: runsLoading, 
+  // Use TanStack Query hooks; both are always called, only the relevant one is enabled
+  const jobRunsOfJob = useJobRunsByJobId(parsedJobId, {
+    page: currentPage,
+    sort,
+    pageSize: 20,
+    showDeleted
+  });
+  const allJobRuns = useJobRuns({
+    page: currentPage,
+    sort,
+    query,
+    states: selectedStates.length > 0 ? selectedStates : undefined,
+    showDeleted,
+    pageSize: 20
+  }, { enabled: !parsedJobId });
+
+  const {
+    data: jobRuns,
+    isLoading: runsLoading,
     error: runsError,
     refetch: refetchRuns
-  } = parsedJobId 
-    ? useJobRunsByJobId(parsedJobId, {
-        page: currentPage,
-        sort,
-        pageSize: 20,
-        showDeleted
-      })
-    : useJobRuns({
-        page: currentPage,
-        sort,
-        query,
-        states: selectedStates.length > 0 ? selectedStates : undefined,
-        showDeleted,
-        pageSize: 20
-      });
+  } = parsedJobId ? jobRunsOfJob : allJobRuns;
 
   const { 
     data: job, 

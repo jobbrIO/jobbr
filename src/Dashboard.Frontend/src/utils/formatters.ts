@@ -74,7 +74,7 @@ export const safeFormatDate = (
  * @param param - The parameter value to render
  * @returns String representation suitable for JSX rendering
  */
-export const renderParameter = (param: any): string => {
+export const renderParameter = (param: unknown): string => {
   if (param === null || param === undefined) {
     return '';
   }
