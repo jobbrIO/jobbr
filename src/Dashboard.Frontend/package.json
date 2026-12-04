@@ -38,7 +38,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/react-router-bootstrap": "^0.26.8",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "@vitejs/plugin-react": "^5.0.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "archiver": "^8.0.0",
     "eslint": "^10.0.0",
     "eslint-plugin-react-hooks": "^7.0.0",
