@@ -27,7 +27,7 @@ using Jobbr.ArtefactStorage.RavenFS;
 
 /* ... */
 
-var builder = new JobbrBuilder();
+var builder = new JobbrBuilder(loggerFactory);
 
 jobbrBuilder.AddRavenFsArtefactStorage(config =>
 {

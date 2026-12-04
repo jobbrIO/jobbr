@@ -44,7 +44,7 @@ namespace Jobbr.Runtime.Execution
                 var jobParamJsonString = jobParamValue.ToString();
                 var instanceParamJsonString = instanceParamValue.ToString();
 
-                // Note: We cannot use string interpolation here, because LibLog is using string.format again and will fail if there are { } chars in the string, even if there is no formatting needed.
+                // Pass the parameters as arguments, braces in their JSON would be parsed as placeholders if they were part of the message template
                 _logger.LogDebug("Decided to use parameterized method '{parameterizedMethod}' with JobParameter '{jobParameter}' and InstanceParameters '{instanceParameters}'.", parameterizedMethod, jobParamJsonString, instanceParamJsonString);
                 var allParams = parameterizedMethod.GetParameters().OrderBy(p => p.Position).ToList();
 

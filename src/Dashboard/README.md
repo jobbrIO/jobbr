@@ -29,7 +29,7 @@ using Jobbr.Dashboard
 
 /* ... */
 
-var builder = new JobbrBuilder();
+var builder = new JobbrBuilder(loggerFactory);
 
 const string baseAddress = "http://localhost";
 
