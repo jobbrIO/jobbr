@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Jobbr.Dashboard.Model;
+using Microsoft.AspNetCore.Mvc;
 using NCrontab;
 
 namespace Jobbr.Dashboard.Controller
@@ -19,7 +20,7 @@ namespace Jobbr.Dashboard.Controller
         {
             var parsed = CrontabSchedule.TryParse(cron);
 
-            return Ok(new { ParseSuccess = parsed != null });
+            return Ok(new CronValidationDto { ParseSuccess = parsed != null });
         }
     }
 }
