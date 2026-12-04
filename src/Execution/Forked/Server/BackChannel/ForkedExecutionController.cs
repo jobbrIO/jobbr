@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Jobbr.ComponentModel.Execution;
 using Jobbr.ComponentModel.Execution.Model;
 using Jobbr.Server.ForkedExecution.BackChannel.Model;
@@ -106,7 +107,7 @@ namespace Jobbr.Server.ForkedExecution.BackChannel
         /// <returns>A result that contains NotFound(404) or Accepted(202).</returns>
         [HttpPost("jobrun/{jobRunId}/artefacts")]
         [Consumes("multipart/form-data")]
-        public IActionResult AddArtefacts(long jobRunId)
+        public async Task<IActionResult> AddArtefactsAsync(long jobRunId)
         {
             _logger.LogDebug("ConsoleExecutor is upload job artifacts for job with ID '{jobRunId}'", jobRunId);
             var jobRun = _jobRunInformationService.GetByJobRunId(jobRunId);
@@ -124,7 +125,8 @@ namespace Jobbr.Server.ForkedExecution.BackChannel
                 return new UnsupportedMediaTypeResult();
             }
 
-            var files = request.Form.Files;
+            var form = await request.ReadFormAsync(HttpContext.RequestAborted);
+            var files = form.Files;
 
             foreach (var file in files)
             {
