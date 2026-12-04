@@ -44,6 +44,8 @@ internal sealed class ZipFileContentProvider : IFileProvider
         }
     }
 
+    public bool HasIndex => _files.ContainsKey(FallbackFile);
+
     public IFileInfo GetFileInfo(string subpath)
     {
         var path = NormalizePath(subpath);
