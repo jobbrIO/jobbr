@@ -184,7 +184,7 @@ namespace Jobbr.Server.JobRegistry
         private static int OmitJobRunsFromJob(IJobStorageProvider storage, Job undefinedJob)
         {
             var numberOfChanges = 0;
-            foreach (var jobRun in storage.GetJobRunsByJobId((int)undefinedJob.Id, pageSize: int.MaxValue).Items)
+            foreach (var jobRun in storage.GetJobRunsByJobId(undefinedJob.Id, pageSize: int.MaxValue).Items)
             {
                 jobRun.Deleted = true;
                 jobRun.State = JobRunStates.Omitted;
