@@ -1,6 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Jobbr.Server.WebAPI;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -40,6 +44,75 @@ namespace Jobbr.Dashboard.Tests
 
             // Assert
             response.IsSuccessStatusCode.ShouldBeTrue();
+        }
+
+        [TestMethod]
+        public async Task DashboardBackend_ParallelAssetRequests_AllReturnCompleteContent()
+        {
+            // Arrange
+            var config = new DashboardConfiguration
+            {
+                BackendAddress = $"http://localhost:{TcpPortHelper.NextFreeTcpPort()}"
+            };
+
+            using var host = new DashboardBackend(new NullLoggerFactory(), _serviceContainer, config);
+            host.Start();
+
+            using var client = new HttpClient();
+            var index = await client.GetStringAsync(config.BackendAddress + "/");
+            var assets = Regex.Matches(index, "(?:src|href)=\"/?(assets/[^\"]+)\"")
+                .Select(m => m.Groups[1].Value)
+                .ToList();
+
+            assets.ShouldNotBeEmpty();
+
+            var expectedLengths = new Dictionary<string, int>();
+
+            foreach (var asset in assets)
+            {
+                expectedLengths[asset] = (await client.GetByteArrayAsync($"{config.BackendAddress}/{asset}")).Length;
+            }
+
+            // Act
+            var requests = Enumerable.Range(0, 20)
+                .SelectMany(_ => assets)
+                .Select(async asset =>
+                {
+                    using var response = await client.GetAsync($"{config.BackendAddress}/{asset}");
+                    return (Asset: asset, response.StatusCode, Length: (await response.Content.ReadAsByteArrayAsync()).Length);
+                });
+
+            var results = await Task.WhenAll(requests);
+
+            // Assert
+            foreach (var result in results)
+            {
+                result.StatusCode.ShouldBe(HttpStatusCode.OK, result.Asset);
+                result.Length.ShouldBe(expectedLengths[result.Asset], result.Asset);
+            }
+        }
+
+        [TestMethod]
+        public async Task DashboardBackend_UnknownRoute_ServesIndexHtml()
+        {
+            // Arrange
+            var config = new DashboardConfiguration
+            {
+                BackendAddress = $"http://localhost:{TcpPortHelper.NextFreeTcpPort()}"
+            };
+
+            using var host = new DashboardBackend(new NullLoggerFactory(), _serviceContainer, config);
+            host.Start();
+
+            using var client = new HttpClient();
+
+            // Act
+            var index = await client.GetStringAsync(config.BackendAddress + "/");
+            var route = await client.GetStringAsync(config.BackendAddress + "/jobs/1");
+
+            // Assert
+            index.ShouldContain("<div id=\"root\">");
+            route.ShouldBe(index);
         }
 
         [TestMethod]
