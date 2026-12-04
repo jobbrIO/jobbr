@@ -55,7 +55,7 @@ There are additional configuration options beside the required one above.
 | Name                         | Description                                                                                                                                                     | Default      |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 |`JobRunnerExecutable`         | Path to the executable that hosts a Jobbr Runtime and executes your jobs                                                                                        | **Required** |
-|`JobRunDirectory`             | Specifies the folder in which the processes should start (subfolder will be created for each run based on the id)                                               | **Required** |
+|`JobRunDirectory`             | Specifies the folder in which the processes should start, created if missing (subfolder will be created for each run based on the id)                           | **Required** |
 |`BackendAddress`              | Defines the URI Prefix to which the forked process should connect to. <br>**Note:** Should be set manually for production scenarios. to avoid firewall issues.  | Auto         |
 |`MaxConcurrentProcesses`      | Maximum cuncurrent executables that should be forked at a time. Usually correlates with number of Cores                                                         | 4            |
 |`IsRuntimeWaitingForDebugger` | If set to true, the executable will wait up to 10s before start (or a dabugger is detected), so that a debugger can be attached to the forked process           | `false`      |
