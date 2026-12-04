@@ -1,6 +1,6 @@
 ﻿using Jobbr.Runtime;
 using Jobbr.Runtime.ForkedExecution;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Sample.Jobbr.Server;
 
 namespace Sample.JobRunner
@@ -16,7 +16,11 @@ namespace Sample.JobRunner
         /// <param name="args">Execution arguments.</param>
         public static void Main(string[] args)
         {
-            var runtime = new ForkedRuntime(NullLoggerFactory.Instance, new RuntimeConfiguration { JobTypeSearchAssemblies = new[] { typeof(MinutelyJob).Assembly } });
+            // The server reads standard output for progress messages, so log to standard error
+            using var loggerFactory = LoggerFactory.Create(builder => builder
+                .AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace));
+
+            var runtime = new ForkedRuntime(loggerFactory, new RuntimeConfiguration { JobTypeSearchAssemblies = new[] { typeof(MinutelyJob).Assembly } });
 
             // Pass the arguments of the forked execution to the runtime
             runtime.Run(args);
