@@ -2,117 +2,187 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Primitives;
-using SharpFileSystem;
-using SharpFileSystem.FileSystems;
-using SharpFileSystem.IO;
 
 namespace Jobbr.Dashboard;
 
-internal class ZipFileContentProvider : IFileProvider, IDisposable
+/// <summary>
+/// Serves the dashboard app from a zip archive.
+/// The archive is extracted into memory once, because a <see cref="ZipArchive"/> can't be read from concurrent requests.
+/// </summary>
+internal sealed class ZipFileContentProvider : IFileProvider
 {
-    private readonly NetZipArchiveFileSystem _fileSystem;
+    private const string FallbackFile = "/index.html";
+
+    private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _directories = new(StringComparer.Ordinal) { "/" };
+    private readonly DateTimeOffset _lastModified = DateTimeOffset.UtcNow;
 
     public ZipFileContentProvider(Stream stream)
     {
-        _fileSystem = NetZipArchiveFileSystem.OpenReadOnly(stream);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+
+        foreach (var entry in archive.Entries)
+        {
+            var path = NormalizePath(entry.FullName);
+
+            if (entry.FullName.EndsWith('/'))
+            {
+                AddDirectories(path);
+                continue;
+            }
+
+            using var entryStream = entry.Open();
+            using var memoryStream = new MemoryStream();
+            entryStream.CopyTo(memoryStream);
+
+            _files[path] = memoryStream.ToArray();
+            AddDirectories(GetParent(path));
+        }
     }
 
     public IFileInfo GetFileInfo(string subpath)
     {
-        if (subpath != "/" && _fileSystem.Exists(subpath))
+        var path = NormalizePath(subpath);
+
+        if (_files.TryGetValue(path, out var content))
         {
-            return new ZipFileInfo(subpath, _fileSystem);
+            return new InMemoryFileInfo(path, content, _lastModified);
         }
 
-        return new ZipFileInfo("/index.html", _fileSystem);
+        // Unknown paths are routes of the single page app, so they get the app itself
+        if (_files.TryGetValue(FallbackFile, out var fallback))
+        {
+            return new InMemoryFileInfo(FallbackFile, fallback, _lastModified);
+        }
+
+        return new NotFoundFileInfo(subpath);
     }
 
     public IDirectoryContents GetDirectoryContents(string subpath)
     {
-        if (_fileSystem.Exists(subpath))
+        var path = NormalizePath(subpath);
+
+        if (!_directories.Contains(path))
         {
-            return new ZipDirectoryContents(subpath, _fileSystem);
+            return NotFoundDirectoryContents.Singleton;
         }
 
-        return new NotFoundDirectoryContents();
+        var files = _files
+            .Where(f => GetParent(f.Key) == path)
+            .Select(f => (IFileInfo)new InMemoryFileInfo(f.Key, f.Value, _lastModified));
+
+        var directories = _directories
+            .Where(d => d != "/" && GetParent(d) == path)
+            .Select(d => (IFileInfo)new InMemoryDirectoryInfo(d, _lastModified));
+
+        return new InMemoryDirectoryContents(directories.Concat(files).ToList());
     }
 
     public IChangeToken Watch(string filter)
     {
-        throw new NotImplementedException();
+        return NullChangeToken.Singleton;
     }
 
-    public void Dispose()
+    private static string NormalizePath(string path)
     {
-        _fileSystem?.Dispose();
+        var trimmed = (path ?? string.Empty).Replace('\\', '/').Trim('/');
+
+        return "/" + trimmed;
     }
 
-    private class ZipFileInfo : IFileInfo
+    private static string GetParent(string path)
     {
-        private readonly IFileSystem _fileSystem;
-        private static readonly DateTime AssemblyLastModified = DateTime.UtcNow;
-        private FileSystemPath _path;
+        var index = path.LastIndexOf('/');
 
-        public ZipFileInfo(FileSystemPath path, IFileSystem fileSystem)
+        return index <= 0 ? "/" : path[..index];
+    }
+
+    private void AddDirectories(string path)
+    {
+        while (_directories.Add(path))
         {
-            _fileSystem = fileSystem;
-            _path = path;
+            path = GetParent(path);
+        }
+    }
 
-            if (_fileSystem.Exists(path))
-            {
-                using (var stream = _fileSystem.OpenFile(path, FileAccess.Read))
-                {
-                    Length = stream.ReadAllBytes().Length;
-                }
-            }
+    private sealed class InMemoryFileInfo : IFileInfo
+    {
+        private readonly byte[] _content;
+
+        public InMemoryFileInfo(string path, byte[] content, DateTimeOffset lastModified)
+        {
+            _content = content;
+            Name = Path.GetFileName(path);
+            LastModified = lastModified;
         }
 
-        public Stream CreateReadStream()
-        {
-            return _fileSystem.OpenFile(_path, FileAccess.Read);
-        }
+        public bool Exists => true;
 
-        public bool Exists => _fileSystem.Exists(_path);
-
-        DateTimeOffset IFileInfo.LastModified => LastModified;
-
-        public long Length { get; }
+        public long Length => _content.Length;
 
         public string PhysicalPath => null;
 
-        public string Name => _path.EntityName;
+        public string Name { get; }
 
-        public DateTime LastModified => AssemblyLastModified;
+        public DateTimeOffset LastModified { get; }
 
-        public bool IsDirectory => _path.IsDirectory;
+        public bool IsDirectory => false;
+
+        public Stream CreateReadStream()
+        {
+            return new MemoryStream(_content, writable: false);
+        }
     }
 
-    private class ZipDirectoryContents : IDirectoryContents
+    private sealed class InMemoryDirectoryInfo : IFileInfo
     {
-        private readonly IFileSystem _fileSystem;
-        private readonly FileSystemPath _path;
-
-        public ZipDirectoryContents(FileSystemPath path, IFileSystem fileSystem)
+        public InMemoryDirectoryInfo(string path, DateTimeOffset lastModified)
         {
-            _fileSystem = fileSystem;
-            _path = path;
+            Name = Path.GetFileName(path);
+            LastModified = lastModified;
         }
+
+        public bool Exists => true;
+
+        public long Length => -1;
+
+        public string PhysicalPath => null;
+
+        public string Name { get; }
+
+        public DateTimeOffset LastModified { get; }
+
+        public bool IsDirectory => true;
+
+        public Stream CreateReadStream()
+        {
+            throw new InvalidOperationException("Cannot create a stream for a directory.");
+        }
+    }
+
+    private sealed class InMemoryDirectoryContents : IDirectoryContents
+    {
+        private readonly IReadOnlyList<IFileInfo> _entries;
+
+        public InMemoryDirectoryContents(IReadOnlyList<IFileInfo> entries)
+        {
+            _entries = entries;
+        }
+
+        public bool Exists => true;
 
         public IEnumerator<IFileInfo> GetEnumerator()
         {
-            return _fileSystem.GetEntities(_path)
-                .Select(p => new ZipFileInfo(p, _fileSystem))
-                .GetEnumerator();
+            return _entries.GetEnumerator();
         }
 
         IEnumerator IEnumerable.GetEnumerator()
         {
             return GetEnumerator();
         }
-
-        public bool Exists => _fileSystem.Exists(_path);
     }
 }
