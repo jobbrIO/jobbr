@@ -2,5 +2,8 @@
   "publicReleaseRefSpec": ["^refs/heads/master$"],
   "nugetPackageVersion": {
     "semVer": 2
+  },
+  "cloudBuild": {
+    "setVersionVariables": false
   }
 }
