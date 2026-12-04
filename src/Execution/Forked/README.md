@@ -32,7 +32,7 @@ using Jobbr.Execution.Forked;
 // ....
 
 // Create a new builder which helps to setup your JobbrServer
-var builder = new JobbrBuilder();
+var builder = new JobbrBuilder(loggerFactory);
 
 jobbrBuilder.AddForkedExecution(config =>
     {
@@ -75,22 +75,25 @@ The only additional thing you need to do, is to include the NuGet Package `Jobbr
 Install-Package Jobbr.Runtime.ForkedExecution
 ```
 
-In your `Main()` method, make sure you instantiate a new JobbrRuntime and pass all command line arguments to the `Start()`-Method.
+In your `Main()` method, make sure you instantiate a new JobbrRuntime and pass all command line arguments to the `Run()` method.
+The runtime logs through the `ILoggerFactory` you pass to it, see [Logging](https://github.com/jobbrIO/jobbr#logging).
 
 ```c#
 using Demo.MyJobs;
-using Jobbr.Runtime.Logging;
+using Jobbr.Runtime;
 using Jobbr.Runtime.ForkedExecution;
+using Microsoft.Extensions.Logging;
+using NLog.Extensions.Logging;
 
 // ...
 
 public static void Main(string[] args)
 {
-    // Redirect Log-Output to Trace, remove this if you install any other Log-Framework
-    LogProvider.SetCurrentLogProvider(new TraceLogProvider());
+    // Use the logging provider of your choice, see the Logging section of the main README
+    using var loggerFactory = LoggerFactory.Create(builder => builder.AddNLog());
 
     // Create the runtime
-    var runtime = new ForkedRuntime();
+    var runtime = new ForkedRuntime(loggerFactory, new RuntimeConfiguration { JobTypeSearchAssemblies = new[] { typeof(MyJob).Assembly } });
 
     // Pass the arguments of the forked execution to the runtime
     runtime.Run(args);
@@ -108,7 +111,7 @@ Since the Job is registered by its CLR-Name, the runtime needs to find the relat
 The type is queried with the following strategies
 
 1. Treat the name as full qualified and try to activate
-2. Enumerate all types from the `JobTypeSearchAssembly` if provided and match against the Job name
+2. Enumerate all types from the `JobTypeSearchAssemblies` if provided and match against the Job name
 3. Enumerate all currently loaded assemblies and try to find the job there
 4. Load all referenced (and not yet loaded assemblies) and query again for the job
 
@@ -117,9 +120,9 @@ The type is queried with the following strategies
 // Define the assembly which contains the job
 var jobAssemblyToQueryJobs = typeof(ProgressJob).Assembly;
 
-var config = new RuntimeConfiguration { JobTypeSearchAssembly = jobAssemblyToQueryJobs };
+var config = new RuntimeConfiguration { JobTypeSearchAssemblies = new[] { jobAssemblyToQueryJobs } };
 
-var runtime = new ForkedRuntime(config);
+var runtime = new ForkedRuntime(loggerFactory, config);
 ```
 
 #### Custom Dependency resolver

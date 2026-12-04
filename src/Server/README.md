@@ -48,7 +48,7 @@ public class SampleJob
 
 To define jobs use the `AddJobs` extension method:
 ```c#
-jobbrBuilder.AddJobs(repo =>
+jobbrBuilder.AddJobs(loggerFactory, repo =>
 {
     // define one job with two triggers
     repo.Define("SampleJob", "Quickstart.SampleJob")

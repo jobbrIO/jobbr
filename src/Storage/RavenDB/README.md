@@ -28,7 +28,7 @@ using Jobbr.Storage.RavenDB;
 
 /* ... */
 
-var builder = new JobbrBuilder();
+var builder = new JobbrBuilder(loggerFactory);
 
 builder.AddRavenDbStorage(config =>
 {
