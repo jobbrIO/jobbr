@@ -71,7 +71,7 @@ namespace Jobbr.Server.WebAPI.Model
         /// <summary>
         /// Estimated end time in UTC.
         /// </summary>
-        public DateTime? EstimatedEndtUtc { get; set; }
+        public DateTime? EstimatedEndUtc { get; set; }
 
         /// <summary>
         /// Actual end time in UTC.

@@ -56,7 +56,7 @@ namespace Jobbr.Server.WebAPI.Controller.Mapping
                 PlannedStartUtc = jobRun.PlannedStartDateTimeUtc,
                 ActualStartUtc = jobRun.ActualStartDateTimeUtc,
                 ActualEndUtc = jobRun.ActualEndDateTimeUtc,
-                EstimatedEndtUtc = jobRun.EstimatedEndDateTimeUtc,
+                EstimatedEndUtc = jobRun.EstimatedEndDateTimeUtc,
                 InstanceParameter = jobRun.InstanceParameters?.Deserialize(),
                 JobParameter = jobRun.JobParameters?.Deserialize(),
                 Artefacts = artefacts?.Select(s => s.ToDto()).ToList(),
