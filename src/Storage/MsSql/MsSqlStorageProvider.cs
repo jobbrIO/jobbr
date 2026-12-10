@@ -227,7 +227,7 @@ namespace Jobbr.Storage.MsSql
             return GetJobRuns(null, page, pageSize, jobTypeFilter, jobUniqueNameFilter, query, showDeleted, sort);
         }
 
-        public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
+        public PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
             return GetJobRuns(sql => sql.Where(p => p.JobId == jobId), page, pageSize, showDeleted: showDeleted, sort: sort);
         }
