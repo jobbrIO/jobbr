@@ -294,13 +294,13 @@ namespace Jobbr.Client
         private async Task<T> PostTriggerAsync<T>(T triggerDto, string url)
             where T : JobTriggerDtoBase
         {
-            return await ExecuteDtoRequest(url, triggerDto, HttpMethod.Post).ConfigureAwait(false);
+            return await ExecuteDtoRequest<T>(url, triggerDto, HttpMethod.Post).ConfigureAwait(false);
         }
 
         private async Task<T> PatchTriggerAsync<T>(T triggerDto, string url)
             where T : JobTriggerDtoBase
         {
-            return await ExecuteDtoRequest(url, triggerDto, new HttpMethod("PATCH")).ConfigureAwait(false);
+            return await ExecuteDtoRequest<T>(url, triggerDto, new HttpMethod("PATCH")).ConfigureAwait(false);
         }
 
         private async Task<T> GetTrigger<T>(string url)
@@ -309,7 +309,8 @@ namespace Jobbr.Client
             return await ExecuteDtoRequest<T>(url, null, HttpMethod.Get).ConfigureAwait(false);
         }
 
-        private async Task<T> ExecuteDtoRequest<T>(string url, T dto, HttpMethod httpMethod)
+        // Takes the trigger as its base type, so the serializer writes the type discriminator
+        private async Task<T> ExecuteDtoRequest<T>(string url, JobTriggerDtoBase dto, HttpMethod httpMethod)
             where T : class
         {
             var json = dto != null ? JsonSerializer.Serialize(dto, Options) : string.Empty;
