@@ -126,7 +126,7 @@ namespace Jobbr.Server.Storage
         /// <param name="showDeleted">Include deleted job runs.</param>
         /// <param name="sort">Sort.</param>
         /// <returns>Paged result of job runs.</returns>
-        public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
+        public PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
             return QueryJobRuns((jr, _) => jr.Job?.Id == jobId, page, pageSize, null, null, null, showDeleted, sort, o => o.PlannedStartDateTimeUtc);
         }
