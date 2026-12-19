@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SmoothieChart, TimeSeries } from 'smoothie';
 import { useApi } from '../context/useApi';
 
@@ -13,6 +13,7 @@ const CpuGraph: React.FC<CpuGraphProps> = ({ height = 120, enabled = true }) => 
   const chartRef = useRef<SmoothieChart | null>(null);
   const timeSeriesRef = useRef<TimeSeries | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     // Add global CSS for Smoothie tooltips
@@ -104,6 +105,15 @@ const CpuGraph: React.FC<CpuGraphProps> = ({ height = 120, enabled = true }) => 
 
       try {
         const cpuUsage = await apiClient.getCpuInfo();
+        if (cpuUsage === null) {
+          if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
+          }
+          setUnavailable(true);
+          return;
+        }
+
         const now = new Date().getTime();
         
         timeSeriesRef.current.append(now, cpuUsage);
@@ -124,7 +134,7 @@ const CpuGraph: React.FC<CpuGraphProps> = ({ height = 120, enabled = true }) => 
   }, [apiClient, enabled]);
 
   return (
-    <div style={{ height: `${height}px`, width: '100%' }}>
+    <div style={{ height: `${height}px`, width: '100%', position: 'relative' }}>
       <canvas
         ref={canvasRef}
         style={{ 
@@ -136,6 +146,11 @@ const CpuGraph: React.FC<CpuGraphProps> = ({ height = 120, enabled = true }) => 
         width={400}
         height={height}
       />
+      {unavailable && (
+        <div className="position-absolute top-50 start-50 translate-middle text-muted small">
+          CPU usage isn't available on this platform
+        </div>
+      )}
     </div>
   );
 };
