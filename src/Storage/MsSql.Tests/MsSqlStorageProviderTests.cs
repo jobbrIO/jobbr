@@ -10,6 +10,7 @@ using Shouldly;
 namespace Jobbr.Storage.MsSql.Tests
 {
     [TestClass]
+    [TestCategory("SqlServer")]
     public class MsSqlStorageProviderTests
     {
         private MsSqlStorageProvider _storageProvider;
