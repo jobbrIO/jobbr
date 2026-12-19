@@ -29,7 +29,7 @@ export interface JobRunDto {
   plannedStartUtc: string;
   actualStartUtc?: string;
   actualEndUtc?: string;
-  estimatedEndtUtc?: string;
+  estimatedEndUtc?: string;
   progress?: number;
   pid?: number;
   instanceParameter?: string | object;
