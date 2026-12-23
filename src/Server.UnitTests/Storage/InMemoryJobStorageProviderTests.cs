@@ -509,7 +509,7 @@ namespace Jobbr.Server.UnitTests.Storage
             Enumerable.Range(0, 5).ToList().ForEach(_ => _provider.AddJobRun(new JobRun { Job = otherJob }));
 
             // Act
-            var result = _provider.GetJobRunsByJobId((int)job.Id);
+            var result = _provider.GetJobRunsByJobId(job.Id);
 
             // Assert
             result.TotalItems.ShouldBe(3);
@@ -526,8 +526,8 @@ namespace Jobbr.Server.UnitTests.Storage
             _provider.AddJobRun(new JobRun { Job = job, Deleted = true });
 
             // Act
-            var withoutDeleted = _provider.GetJobRunsByJobId((int)job.Id);
-            var withDeleted = _provider.GetJobRunsByJobId((int)job.Id, showDeleted: true);
+            var withoutDeleted = _provider.GetJobRunsByJobId(job.Id);
+            var withDeleted = _provider.GetJobRunsByJobId(job.Id, showDeleted: true);
 
             // Assert
             withoutDeleted.TotalItems.ShouldBe(1);
@@ -732,7 +732,7 @@ namespace Jobbr.Server.UnitTests.Storage
             var result = _provider.GetJobRunById(jobRun.Id);
             result.Trigger.ShouldBeOfType<RecurringTrigger>().Definition.ShouldBe("0 12 * * *");
             result.Job.UniqueName.ShouldBe("renamed-job");
-            _provider.GetJobRunsByJobId((int)job.Id).Items.Single().Trigger.ShouldBeOfType<RecurringTrigger>().Definition.ShouldBe("0 12 * * *");
+            _provider.GetJobRunsByJobId(job.Id).Items.Single().Trigger.ShouldBeOfType<RecurringTrigger>().Definition.ShouldBe("0 12 * * *");
         }
 
         [TestMethod]

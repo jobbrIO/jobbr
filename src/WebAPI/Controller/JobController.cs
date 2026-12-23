@@ -129,8 +129,8 @@ namespace Jobbr.Server.WebAPI.Controller
         /// <param name="showDeleted">Include deleted job runs.</param>
         /// <param name="sort">Sort.</param>
         /// <returns>List of job runs.</returns>
-        [HttpGet("jobs/{jobId:int}/runs")]
-        public IActionResult GetJobRunsForJobById(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, string sort = null)
+        [HttpGet("jobs/{jobId:long}/runs")]
+        public IActionResult GetJobRunsForJobById(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, string sort = null)
         {
             return Ok(_queryService.GetJobRunsByJobId(jobId, page, pageSize, showDeleted, sort?.Split(',')).ToPagedResult());
         }
@@ -154,7 +154,7 @@ namespace Jobbr.Server.WebAPI.Controller
                 return NotFound();
             }
 
-            var jobRuns = _queryService.GetJobRunsByJobId((int)job.Id, page, pageSize, showDeleted, sort?.Split(','));
+            var jobRuns = _queryService.GetJobRunsByJobId(job.Id, page, pageSize, showDeleted, sort?.Split(','));
 
             return Ok(jobRuns.ToPagedResult());
         }

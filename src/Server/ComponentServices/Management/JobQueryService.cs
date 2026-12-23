@@ -174,7 +174,7 @@ namespace Jobbr.Server.ComponentServices.Management
         /// <param name="showDeleted">If deleted job runs should be included.</param>
         /// <param name="sort">Sort.</param>
         /// <returns><see cref="JobRun"/>s as a paged result.</returns>
-        public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
+        public PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
             var jobruns = _repository.GetJobRunsByJobId(jobId, page, pageSize, showDeleted, sort);
 

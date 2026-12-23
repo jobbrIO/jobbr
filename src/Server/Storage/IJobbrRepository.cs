@@ -224,7 +224,7 @@ namespace Jobbr.Server.Storage
         /// <param name="showDeleted">Include deleted job runs.</param>
         /// <param name="sort">Sort.</param>
         /// <returns>A paged list of search result job runs.</returns>
-        PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort);
+        PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort);
 
         /// <summary>
         /// Search job runs with trigger ID.
