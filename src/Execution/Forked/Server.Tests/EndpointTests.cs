@@ -112,6 +112,32 @@ namespace Jobbr.Server.ForkedExecution.Tests
         }
 
         [TestMethod]
+        [DataRow("YYZ_-_Daily_Reports_(All)_2016-04-12_12-00-29-UTC.pdf")]
+        [DataRow("file with spaces.txt")]
+        [DataRow("Report (Copy).txt")]
+        [DataRow("Prüfung_äöü.txt")]
+        [DataRow("#1 & more.txt")]
+        [DataRow("a+b.txt")]
+        [DataRow("it's.txt")]
+        [DataRow("100%.txt")]
+        [DataRow("[brackets].txt")]
+        [DataRow("{braces}.txt")]
+        public void ArtefactEndpoint_SendWithSpecialCharactersInFileName_FileNameIsKept(string fileName)
+        {
+            // Arrange
+            GivenARunningServer();
+            var createdJobRun = _fakeStore.CreateFakeJobRun(DateTime.UtcNow);
+
+            // Act
+            var statusResponse = SendImage("/fex/jobrun/" + createdJobRun.Id + "/artefacts", new MemoryStream(), fileName);
+
+            // Assert
+            Assert.AreEqual(HttpStatusCode.Accepted, statusResponse.StatusCode);
+            Assert.IsTrue(_channelFakeStore.AllUploadedArtefacts.TryGetValue(createdJobRun.Id, out var uploadedArtefacts), "No artefact got uploaded");
+            CollectionAssert.AreEqual(new[] { fileName }, uploadedArtefacts);
+        }
+
+        [TestMethod]
         public void ArtefactEndpoint_SendForUnknownJobRun_ReturnsNotFound()
         {
             // Arrange
@@ -134,13 +160,13 @@ namespace Jobbr.Server.ForkedExecution.Tests
             return new HttpClient().PutAsJsonAsync(_configBackendAddress + url, json).Result;
         }
 
-        private HttpResponseMessage SendImage(string url, MemoryStream fileStream)
+        private HttpResponseMessage SendImage(string url, MemoryStream fileStream, string fileName = "image.jpg")
         {
             var requestContent = new MultipartFormDataContent(); // here you can specify boundary if you need
             var imageContent = new ByteArrayContent(fileStream.ToArray());
             imageContent.Headers.ContentType = MediaTypeHeaderValue.Parse("image/jpeg");
 
-            requestContent.Add(imageContent, "image", "image.jpg");
+            requestContent.Add(imageContent, "image", fileName);
 
             return new HttpClient().PostAsync(_configBackendAddress + url, requestContent).Result;
         }
