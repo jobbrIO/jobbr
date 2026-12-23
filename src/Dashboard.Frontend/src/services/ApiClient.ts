@@ -61,10 +61,11 @@ class ApiClient {
   }
 
   // System endpoints
-  async getCpuInfo(): Promise<number> {
+  async getCpuInfo(): Promise<number | null> {
     await this.ensureInitialized();
-    const response = await this.dashboardClient.get<number>('/system/cpu');
-    return response.data;
+    const response = await this.dashboardClient.get<number | ''>('/system/cpu');
+    // The server sends no content on platforms without performance counters
+    return typeof response.data === 'number' ? response.data : null;
   }
 
   async getMemoryInfo(): Promise<MemoryInfoDto> {
