@@ -57,12 +57,6 @@ namespace Jobbr.Server.ForkedExecution
                 throw new ArgumentException("Please provide a JobRunDirectory!");
             }
 
-            var jobRunDirectoryPath = Path.GetFullPath(config.JobRunDirectory);
-            if (!Directory.Exists(jobRunDirectoryPath))
-            {
-                throw new ArgumentException($"The Directory '{jobRunDirectoryPath}' cannot be found!");
-            }
-
             if (string.IsNullOrWhiteSpace(config.JobRunnerExecutable))
             {
                 throw new ArgumentException("You should set a runner-Executable which runs your jobs later!");
@@ -73,6 +67,21 @@ namespace Jobbr.Server.ForkedExecution
             if (!File.Exists(executableFullPath))
             {
                 throw new ArgumentException($"The RunnerExecutable '{executableFullPath}' cannot be found!");
+            }
+
+            var jobRunDirectoryPath = Path.GetFullPath(config.JobRunDirectory);
+            if (!Directory.Exists(jobRunDirectoryPath))
+            {
+                _logger.LogInformation("The JobRunDirectory '{jobRunDirectory}' doesn't exist and will be created.", jobRunDirectoryPath);
+
+                try
+                {
+                    Directory.CreateDirectory(jobRunDirectoryPath);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    throw new ArgumentException($"The Directory '{jobRunDirectoryPath}' cannot be created!", e);
+                }
             }
 
             return true;
