@@ -51,6 +51,9 @@ jobs:
       - name: Setup .NET ${{ matrix.dotnet.version }} SDK
         id: setup-dotnet
         uses: actions/setup-dotnet@v6
+        env:
+          # Without the preinstalled versions, the .NET 8 test projects have to roll forward to the matrix version
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: ${{ matrix.dotnet.version }}
       - name: Enforce SDK Version
@@ -73,8 +76,13 @@ jobs:
         run: choco install sql-server-2019 -y --params="'/Q /SUPPRESSPRIVACYSTATEMENTNOTICE /IACCEPTSQLSERVERLICENSETERMS /ACTION=Install /SkipRules=RebootRequiredCheck /FEATURES=SQLENGINE /SECURITYMODE=SQL /TCPENABLED=1 /SAPWD=1StrongPwd!!'"
 
       - name: Test Jobbr
-        if: matrix.dotnet.name == '.NET 8' && matrix.platform.name != 'macOS'
+        if: matrix.dotnet.name == '.NET 8' && runner.os != 'macOS'
         run: dotnet test --configuration Release --no-restore --logger GitHubActions
+      - name: Test Jobbr without SQL Server
+        if: matrix.dotnet.name != '.NET 8' || runner.os == 'macOS'
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: dotnet test --configuration Release --no-restore --logger GitHubActions --filter 'TestCategory!=SqlServer'
 
       - name: Pack Jobbr
         run: dotnet pack --configuration Release -o publish --include-symbols -p:SymbolPackageFormat=snupkg
