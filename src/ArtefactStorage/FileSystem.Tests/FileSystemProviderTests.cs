@@ -61,6 +61,36 @@ namespace Jobbr.ArtefactStorage.FileSystem.Tests
         }
 
         [TestMethod]
+        [DataRow("YYZ_-_Daily_Reports_(All)_2016-04-12_12-00-29-UTC.pdf")]
+        [DataRow("file with spaces.txt")]
+        [DataRow("Report (Copy).txt")]
+        [DataRow("Prüfung_äöü.txt")]
+        [DataRow("#1 & more.txt")]
+        [DataRow("a+b.txt")]
+        [DataRow("it's.txt")]
+        [DataRow("100%.txt")]
+        [DataRow("[brackets].txt")]
+        [DataRow("{braces}.txt")]
+        public void SaveFile_WithSpecialCharactersInName_FileCanBeListedAndLoaded(string fileName)
+        {
+            var provider = GivenArtefactStorageProviderInCurrentPath();
+
+            provider.Save("container", fileName, new MemoryStream(Encoding.UTF8.GetBytes("HelloWorld")));
+
+            var artefacts = provider.GetArtefacts("container");
+            Assert.AreEqual(1, artefacts.Count);
+            Assert.AreEqual(fileName, artefacts[0].FileName);
+
+            var stream = provider.Load("container", fileName);
+            Assert.IsNotNull(stream);
+
+            using (var reader = new StreamReader(stream, Encoding.UTF8))
+            {
+                Assert.AreEqual("HelloWorld", reader.ReadToEnd());
+            }
+        }
+
+        [TestMethod]
         public void ExistingContainerWithFiles_GetArtefacts_ReturnsList()
         {
             GivenAContainerWithFourArbitraryFiles("container");

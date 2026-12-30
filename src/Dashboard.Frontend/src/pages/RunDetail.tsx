@@ -109,7 +109,7 @@ const RunDetail: React.FC = () => {
     
     // Get the API URL and construct download URL
     const apiUrl = await apiClient.getApiUrl();
-    const downloadUrl = `${apiUrl}/jobruns/${jobRun.jobRunId}/artefacts/${filename}`;
+    const downloadUrl = `${apiUrl}/jobruns/${jobRun.jobRunId}/artefacts/${encodeURIComponent(filename)}`;
     
     // Open the download URL in a new window/tab
     window.open(downloadUrl, '_blank');
