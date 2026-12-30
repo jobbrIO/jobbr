@@ -63,7 +63,7 @@ namespace Jobbr.ComponentModel.JobStorage
 
         PagedResult<JobRun> GetJobRuns(int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, string query = null, bool showDeleted = false, params string[] sort);
 
-        PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort);
+        PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort);
 
         PagedResult<JobRun> GetJobRunsByUserId(string userId, int page = 1, int pageSize = 50, string jobTypeFilter = null, string jobUniqueNameFilter = null, bool showDeleted = false, params string[] sort);
 

@@ -226,7 +226,7 @@ namespace Jobbr.Server.Storage
         }
 
         /// <inheritdoc/>
-        public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
+        public PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
         {
             return _jobStorageProvider.GetJobRunsByJobId(jobId, page, pageSize, showDeleted, sort);
         }

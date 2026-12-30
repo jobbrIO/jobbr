@@ -174,7 +174,7 @@ namespace Jobbr.Server.IntegrationTests.Registration
 
             var storageMock = new Mock<IJobStorageProvider>();
             storageMock.Setup(s => s.GetJobs(1, int.MaxValue, null, null, null, false)).Returns(pagedJobs);
-            storageMock.Setup(s => s.GetJobRunsByJobId((int)nonExistingJobId, 1, int.MaxValue, false))
+            storageMock.Setup(s => s.GetJobRunsByJobId(nonExistingJobId, 1, int.MaxValue, false))
                 .Returns(CreatePagedResult(toOmitJobRun));
 
             var builder = new JobbrBuilder(_loggerFactory);
@@ -233,7 +233,7 @@ namespace Jobbr.Server.IntegrationTests.Registration
             storageMock.Setup(s => s.GetActiveTriggers(1, int.MaxValue, null, null, null))
                 .Returns(CreatePagedResult<JobTriggerBase>());
             var anyId = It.IsAny<long>();
-            storageMock.Setup(s => s.GetJobRunsByJobId(It.IsAny<int>(), 1, int.MaxValue, false)).Returns(CreatePagedResult<JobRun>());
+            storageMock.Setup(s => s.GetJobRunsByJobId(It.IsAny<long>(), 1, int.MaxValue, false)).Returns(CreatePagedResult<JobRun>());
             storageMock.Setup(s => s.GetJobRunsByTriggerId(anyId, anyId, 1, int.MaxValue, false)).Returns(CreatePagedResult<JobRun>());
         }
 
@@ -376,7 +376,7 @@ namespace Jobbr.Server.IntegrationTests.Registration
                 throw new NotImplementedException();
             }
 
-            public PagedResult<JobRun> GetJobRunsByJobId(int jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
+            public PagedResult<JobRun> GetJobRunsByJobId(long jobId, int page = 1, int pageSize = 50, bool showDeleted = false, params string[] sort)
             {
                 throw new NotImplementedException();
             }
